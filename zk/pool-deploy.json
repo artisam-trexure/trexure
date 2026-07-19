@@ -1,12 +1,12 @@
 {
   "network": "testnet",
-  "poolContractId": "CCQRSDCM7D6WQE6LJNHH5ACZ5IQRI3BTLYCLOL3UBBVEZBRMKJUPJONM",
+  "poolContractId": "CCEQ6AY2L6WGTRRMQF73FTRWVGOXSDTNY6AMVRJLZRPYSQKWKFNALKDH",
   "tokenSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "tokenAsset": "native",
   "depth": 4,
-  "deployLedger": 3494736,
-  "deployTx": "cbe1aada7c7ee76e3c065bd5e88b60b133a8af0e9744b9df9639018677142850",
-  "initTx": "94b0aeaa753f164721e91b33911e94d727c438edd53a85e1cab6326166ce301f",
+  "deployLedger": 3665538,
+  "deployTx": "905f79f78e0eeba1a00919d9b83ef1b58f5bcc89a03b4bec9c688469dd8b5814",
+  "initTx": "6966db549d669fe3f534bfcde74fabcb5034876563b21034b6e5ccc204903228",
   "wasmHash": "e60b7cd300b451c0c24db14e2dfaf577aceffd4c94ad3571bae9a4cc6880eea9",
-  "note": "ShieldedPool (P3, --features pool) redeployed 2026-07-08 — the original depth-4 pool CB5FU3DB… filled to 16/16 leaves (TreeFull, Error #3). depth-4 tree (#74). Demo-grade trusted setup, testnet only."
+  "note": "ShieldedPool redeployed (fresh instance of wasm e60b7cd3…) for a clean 16/16 demo start — supersedes CBTSNKDR… (which replaced CCQRSDCM…, that one hit TreeFull #3 at 16/16 on 2026-07-18). depth-4 tree (#74). Demo-grade trusted setup, testnet only."
 }

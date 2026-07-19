@@ -13,6 +13,17 @@ import { hash2, toField } from "./mimc";
  */
 export const POOL_TREE_DEPTH = 4;
 
+/**
+ * Total leaves the pool can ever hold: 2^depth. `NextIndex` on-chain is monotonic
+ * and never resets, so once this many deposits have been made the contract rejects
+ * every further `deposit` with `TreeFull` (Error #3) — after the SAC transfer, but
+ * the whole tx reverts atomically so no funds move. Deepening the tree is NOT a
+ * config change: the depth is compiled into the withdraw circuit + its Groth16 vk
+ * (see #74), and MiMC's ~19M CPU/level caps a Soroban deposit at depth 5. Guard
+ * against this off-chain (see `poolCapacity`) so users get a clear error instead.
+ */
+export const POOL_TREE_CAPACITY = 1 << POOL_TREE_DEPTH;
+
 /** Precomputed all-zero subtree hashes: zeros[i] = hash of an empty height-i subtree. */
 export function poolZeros(depth: number): bigint[] {
   const zeros: bigint[] = [0n];

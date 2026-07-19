@@ -78,7 +78,7 @@ const EnvSchema = z.object({
   ENABLE_POOL_RAIL: boolFromString.default(false),
   // Deployed ShieldedPool contract (P5, #64). Defaults to the demo deployment
   // recorded in zk/pool-deploy.json; override per environment.
-  POOL_CONTRACT_ID: z.string().min(1).default("CCQRSDCM7D6WQE6LJNHH5ACZ5IQRI3BTLYCLOL3UBBVEZBRMKJUPJONM"),
+  POOL_CONTRACT_ID: z.string().min(1).default("CCEQ6AY2L6WGTRRMQF73FTRWVGOXSDTNY6AMVRJLZRPYSQKWKFNALKDH"),
 
   // Treasury Float Yield (#161). Master gate for the yield feature — idle tenant
   // balance swept into a yield-bearing asset between funding and disbursement.

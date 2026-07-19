@@ -6,7 +6,7 @@ import path from "node:path";
 import { rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 
 import { env } from "@/lib/env";
-import { PoolMerkleTree } from "./tree";
+import { PoolMerkleTree, POOL_TREE_CAPACITY } from "./tree";
 
 /**
  * Rebuild the pool's Merkle tree off-chain by syncing every `deposit` event
@@ -83,4 +83,18 @@ export async function syncPoolLeaves(): Promise<bigint[]> {
 export async function syncPoolTree(): Promise<{ tree: PoolMerkleTree; leaves: bigint[] }> {
   const leaves = await syncPoolLeaves();
   return { tree: PoolMerkleTree.from(leaves), leaves };
+}
+
+/**
+ * Live capacity of the on-chain pool tree, derived from the synced `deposit`
+ * leaves. `remaining` is how many more deposits fit before the contract starts
+ * rejecting with `TreeFull` (Error #3). Read this BEFORE submitting a deposit so
+ * a full pool surfaces a clear message instead of a raw HostError from the failed
+ * simulation. Reflects settled on-chain state; within a rapid burst of deposits
+ * the RPC event index can lag, so callers should size a whole batch up-front (see
+ * `assertPoolCapacity`) rather than re-checking after each insert.
+ */
+export async function poolCapacity(): Promise<{ used: number; capacity: number; remaining: number }> {
+  const used = (await syncPoolLeaves()).length;
+  return { used, capacity: POOL_TREE_CAPACITY, remaining: Math.max(0, POOL_TREE_CAPACITY - used) };
 }

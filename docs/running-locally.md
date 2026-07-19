@@ -112,6 +112,6 @@ accounts** section of the [README](../README.md).
 
 > **Pool capacity:** the demo `ShieldedPool` is a **depth-4 Merkle tree — 16
 > deposits max**. When full, deposits revert with `Error(Contract, #3)`
-> (`TreeFull`); redeploy a fresh pool with `stellar contract deploy` +
-> `node zk/scripts/pool-init.mjs`, then update `POOL_CONTRACT_ID` (`.env` /
-> `lib/env.ts`) and `zk/pool-deploy.json`.
+> (`TreeFull`) and the app returns a `409 "Shielded pool full"`. Redeploy a fresh
+> pool by following **[docs/runbooks/pool-redeploy.md](runbooks/pool-redeploy.md)**
+> (deploy → `pool-init.mjs` → update `POOL_CONTRACT_ID` + `zk/pool-deploy.json`).

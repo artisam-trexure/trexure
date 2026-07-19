@@ -2,8 +2,11 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 // Mock the network-hitting deposit + the contract-id lookup so the service test
 // exercises only persistence + partial-failure logic against the real DB.
-const { createPoolDeposit } = vi.hoisted(() => ({ createPoolDeposit: vi.fn() }));
-vi.mock("@/lib/pool/service", () => ({ createPoolDeposit }));
+const { createPoolDeposit, assertPoolCapacity } = vi.hoisted(() => ({
+  createPoolDeposit: vi.fn(),
+  assertPoolCapacity: vi.fn(),
+}));
+vi.mock("@/lib/pool/service", () => ({ createPoolDeposit, assertPoolCapacity }));
 vi.mock("@/lib/pool/sync", () => ({ poolContractId: () => "CPOOLTEST" }));
 
 import { prisma } from "@/lib/db";

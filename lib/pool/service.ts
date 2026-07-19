@@ -9,7 +9,7 @@ import type { PoolDepositInput, PoolWithdrawInput } from "@/lib/validation/pool"
 import { submitDeposit } from "./deposit";
 import { submitWithdraw } from "./withdraw";
 import { parseNote } from "./note";
-import { poolContractId, syncPoolTree } from "./sync";
+import { poolContractId, poolCapacity, syncPoolTree } from "./sync";
 
 /**
  * The server/relayer account that custodies pool withdrawals for the bank claim
@@ -53,9 +53,36 @@ export type PoolDepositResult = {
   explorerUrl: string;
 };
 
+/**
+ * Fail fast when the shielded pool can't fit `needed` more deposits, BEFORE any
+ * SAC transfer is attempted, so callers get an actionable 409 instead of a raw
+ * `TreeFull` HostError from the deposit simulation. The pool tree is fixed-size
+ * (2^depth leaves, cumulative and non-resettable — see `POOL_TREE_CAPACITY`);
+ * once full it must be reset/redeployed. Batches size the whole run up-front so a
+ * partial fill can't leave some rows cryptically failing mid-batch.
+ */
+export async function assertPoolCapacity(needed: number): Promise<void> {
+  const { used, capacity, remaining } = await poolCapacity();
+  if (remaining < needed) {
+    throw new AppError(
+      409,
+      "Shielded pool full",
+      needed <= 1
+        ? `The shielded pool is full (${used} of ${capacity} leaves used). No new shielded deposits can be made until it is reset or redeployed.`
+        : `The shielded pool has only ${remaining} free ${remaining === 1 ? "slot" : "slots"} of ${capacity}, but this batch needs ${needed}. Reset/redeploy the pool or send a smaller batch.`,
+    );
+  }
+}
+
 /** Shield `amount` XLM into the pool; returns the one-time claim note + tx. */
-export async function createPoolDeposit(input: PoolDepositInput): Promise<PoolDepositResult> {
+export async function createPoolDeposit(
+  input: PoolDepositInput,
+  opts?: { skipCapacityCheck?: boolean },
+): Promise<PoolDepositResult> {
   const amountStroops = xlmToStroops(input.amount);
+  // Guard the single-deposit path. Batches pre-check the whole run once and pass
+  // skipCapacityCheck to avoid an RPC event scan (and a lag-induced race) per row.
+  if (!opts?.skipCapacityCheck) await assertPoolCapacity(1);
   const res = await submitDeposit({ amount: amountStroops, poolContractId: poolContractId() });
   return {
     note: res.noteString,

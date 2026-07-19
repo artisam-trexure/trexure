@@ -9,7 +9,7 @@ import { aesEncrypt } from "@/lib/crypto/aes";
 import { loadViewKey } from "@/lib/crypto/viewkey";
 import { createClaimNotification } from "@/lib/receiver/notifications";
 import { emailClaimLink } from "@/lib/receiver/claim-link";
-import { createPoolDeposit } from "@/lib/pool/service";
+import { assertPoolCapacity, createPoolDeposit } from "@/lib/pool/service";
 import { poolContractId } from "@/lib/pool/sync";
 import type { PoolBatchInput, PoolBatchReceiverInput } from "@/lib/validation/pool";
 import { Prisma } from "@/lib/generated/prisma/client";
@@ -138,6 +138,12 @@ export async function createPoolBatch(
   const contractId = poolContractId();
   const claimUrl = `${env.APP_URL.replace(/\/$/, "")}/claim`;
 
+  // Reject the whole batch up-front if the fixed-size pool can't fit every row,
+  // rather than half-filling it and failing the overflow rows with a cryptic
+  // on-chain TreeFull error. Checked once against settled state (no in-flight
+  // deposits yet), so per-row checks are skipped below (see createPoolDeposit).
+  await assertPoolCapacity(input.receivers.length);
+
   // Tenant name + view key (for shielding receiver details) resolved once. The
   // view key is optional — a tenant without one simply gets unshielded rows.
   const tenant = await db.tenant.findUnique({ where: { id: tenantId }, select: { name: true } });
@@ -167,7 +173,7 @@ export async function createPoolBatch(
   for (const receiver of input.receivers as PoolBatchReceiverInput[]) {
     const email = receiver.email ?? null;
     try {
-      const deposit = await createPoolDeposit({ amount: receiver.amount });
+      const deposit = await createPoolDeposit({ amount: receiver.amount }, { skipCapacityCheck: true });
       const intentId = newIntentId();
       const shielded = await shieldDisbursement(viewKey, tenantName, receiver, intentId);
 
