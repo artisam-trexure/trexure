@@ -52,4 +52,62 @@ describe("TrexureClient", () => {
     const client = new TrexureClient({ apiKey: "k", fetch: f });
     await expect(client.getReceipt("pay_1")).rejects.toMatchObject({ status: 500, detail: undefined });
   });
+
+  it("createPayment POSTs JSON with the key + optional Idempotency-Key", async () => {
+    const created = { id: "pay_9", status: "PENDING" };
+    const f = fetchMock(async () => jsonResponse(created, 201));
+    const client = new TrexureClient({ apiKey: "k", baseUrl: "https://api.example.com", fetch: f });
+
+    const input = {
+      recipientRef: "Acme",
+      amount: "1500.00",
+      sourceAsset: "USDC",
+      targetCurrency: "PHP",
+      anchorId: "anchor_1",
+    };
+    const out = await client.createPayment(input, { idempotencyKey: "idem-1" });
+
+    expect(out).toEqual(created);
+    const [url, init] = f.mock.calls[0]!;
+    expect(url).toBe("https://api.example.com/api/payments");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toMatchObject({
+      authorization: "Bearer k",
+      "content-type": "application/json",
+      "idempotency-key": "idem-1",
+    });
+    expect(JSON.parse(String(init?.body))).toEqual(input);
+  });
+
+  it("listPayments GETs with query params (dropping undefined/empty)", async () => {
+    const page = { items: [], nextCursor: null };
+    const f = fetchMock(async () => jsonResponse(page));
+    const client = new TrexureClient({ apiKey: "k", baseUrl: "https://api.example.com", fetch: f });
+
+    const out = await client.listPayments({ status: "SETTLED", limit: 50, corridor: undefined });
+
+    expect(out).toEqual(page);
+    const [url, init] = f.mock.calls[0]!;
+    expect(init?.method).toBe("GET");
+    const u = new URL(String(url));
+    expect(u.pathname).toBe("/api/payments");
+    expect(u.searchParams.get("status")).toBe("SETTLED");
+    expect(u.searchParams.get("limit")).toBe("50");
+    expect(u.searchParams.has("corridor")).toBe(false); // undefined dropped
+  });
+
+  it("listPayments with no query hits the bare path", async () => {
+    const f = fetchMock(async () => jsonResponse({}));
+    const client = new TrexureClient({ apiKey: "k", baseUrl: "https://api.example.com", fetch: f });
+    await client.listPayments();
+    expect(String(f.mock.calls[0]![0])).toBe("https://api.example.com/api/payments");
+  });
+
+  it("surfaces a non-2xx create as TrexureApiError", async () => {
+    const f = fetchMock(async () => jsonResponse({ title: "Invalid payment", status: 422, detail: "amount required" }, 422));
+    const client = new TrexureClient({ apiKey: "k", fetch: f });
+    await expect(
+      client.createPayment({ recipientRef: "x", amount: "0", sourceAsset: "USDC", targetCurrency: "PHP", anchorId: "a" }),
+    ).rejects.toMatchObject({ status: 422, detail: "amount required" });
+  });
 });

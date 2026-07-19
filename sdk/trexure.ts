@@ -30,6 +30,35 @@ export class TrexureApiError extends Error {
   }
 }
 
+/** Body for creating a payment — mirrors the API's `createPaymentSchema`. */
+export interface CreatePaymentInput {
+  /** Opaque label for the recipient (name, invoice id, …). */
+  recipientRef: string;
+  /** Positive decimal string, e.g. "1500.00". */
+  amount: string;
+  sourceAsset: string;
+  targetCurrency: string;
+  anchorId: string;
+  memo?: string;
+}
+
+/** The created payment (at least an id + status; other fields passed through). */
+export interface CreatedPayment {
+  id: string;
+  status: string;
+  [key: string]: unknown;
+}
+
+/** Filters for listing payments. */
+export interface ListPaymentsQuery {
+  status?: string;
+  /** e.g. "USD->PHP". */
+  corridor?: string;
+  cursor?: string;
+  /** Page size (1–100; the API defaults to 20 and clamps to 100). */
+  limit?: number;
+}
+
 const DEFAULT_BASE_URL = "https://app.trexure.xyz";
 
 export class TrexureClient {
@@ -55,9 +84,47 @@ export class TrexureClient {
    */
   async getReceipt(paymentId: string): Promise<unknown> {
     if (!paymentId) throw new Error("getReceipt: `paymentId` is required");
-    const url = `${this.baseUrl}/api/payments/${encodeURIComponent(paymentId)}/receipt`;
-    const res = await this.doFetch(url, {
-      headers: { authorization: `Bearer ${this.apiKey}` },
+    return this.request("GET", `/api/payments/${encodeURIComponent(paymentId)}/receipt`);
+  }
+
+  /**
+   * Create a payment. Pass `idempotencyKey` to safely retry — the API dedupes on
+   * the `Idempotency-Key` header. Throws {@link TrexureApiError} on a non-2xx.
+   */
+  async createPayment(input: CreatePaymentInput, opts?: { idempotencyKey?: string }): Promise<CreatedPayment> {
+    return (await this.request("POST", "/api/payments", {
+      body: input,
+      idempotencyKey: opts?.idempotencyKey,
+    })) as CreatedPayment;
+  }
+
+  /** List the tenant's payments (paginated). Throws {@link TrexureApiError} on a non-2xx. */
+  async listPayments(query?: ListPaymentsQuery): Promise<unknown> {
+    return this.request("GET", "/api/payments", {
+      query: query as Record<string, string | number | undefined> | undefined,
+    });
+  }
+
+  private async request(
+    method: string,
+    path: string,
+    opts?: { body?: unknown; idempotencyKey?: string; query?: Record<string, string | number | undefined> },
+  ): Promise<unknown> {
+    const qs = opts?.query
+      ? new URLSearchParams(
+          Object.entries(opts.query)
+            .filter(([, v]) => v !== undefined && v !== "")
+            .map(([k, v]) => [k, String(v)]),
+        ).toString()
+      : "";
+    const headers: Record<string, string> = { authorization: `Bearer ${this.apiKey}` };
+    if (opts?.body !== undefined) headers["content-type"] = "application/json";
+    if (opts?.idempotencyKey) headers["idempotency-key"] = opts.idempotencyKey;
+
+    const res = await this.doFetch(`${this.baseUrl}${path}${qs ? `?${qs}` : ""}`, {
+      method,
+      headers,
+      body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
     if (!res.ok) {
       throw new TrexureApiError(res.status, `Trexure API error (${res.status})`, await problemDetail(res));
