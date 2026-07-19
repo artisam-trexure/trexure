@@ -5,6 +5,23 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Public API — rate-limited receipt endpoint + OpenAPI/quickstart — #196 (part of #189)
+
+First published slice of the public API. `GET /api/payments/{id}/receipt` already
+accepts a tenant API key (`Authorization: Bearer <key>`); this rate-limits the
+programmatic path and documents it.
+
+- `app/api/payments/[id]/receipt/route.ts` — the **API-key path** is now throttled
+  per tenant (`enforceRateLimit`, 120/min → `429 problem+json`) before any DB hit;
+  interactive session reads are unaffected.
+- `docs/api/openapi.yaml` — OpenAPI 3.1 spec (receipt endpoint, `bearerAuth`
+  scheme, `Receipt`/`Problem` schemas), validated well-formed.
+- `docs/api/quickstart.md` — get a key → curl the receipt; documents only what
+  works today and lists what's still tracked in #189 (create-via-key, SDK,
+  webhook-out).
+- Tests: extended `route.test.ts` — asserts the API-key path rate-limits (429
+  short-circuits before the DB) and session reads don't.
+
 ## Batch disbursement — bulk CSV/paste import of recipients — #192 (part of #187)
 
 Pay N recipients at scale without typing each row. The shielded-pool batch

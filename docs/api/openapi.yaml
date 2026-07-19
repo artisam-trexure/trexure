@@ -1,0 +1,102 @@
+openapi: 3.1.0
+info:
+  title: Trexure Public API
+  version: 0.1.0
+  description: >
+    Programmatic access to Trexure's reconciliation + receipt primitive. Endpoints
+    documented here are authenticated with a **tenant API key** (`Authorization:
+    Bearer <key>`) and are scoped to the key's tenant.
+
+    Status: the receipt-fetch endpoint below is live. Payment **create/list** over
+    API key, a client SDK, and webhook-out for settlement events are tracked in
+    issue #189 and not yet published.
+  license:
+    name: MIT
+servers:
+  - url: https://app.trexure.xyz
+    description: Staging (Stellar testnet)
+  - url: http://localhost:3000
+    description: Local development
+security:
+  - bearerAuth: []
+paths:
+  /api/payments/{id}/receipt:
+    get:
+      operationId: getPaymentReceipt
+      summary: Fetch the Stripe-style receipt for a settled payment
+      description: >
+        Returns the reconciled receipt JSON for a payment owned by the API key's
+        tenant. Programmatic (API-key) calls are rate-limited per tenant.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The Trexure payment id.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The receipt document.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+        "401":
+          description: Missing or invalid API key.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: No receipt for this payment (or it belongs to another tenant).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          description: Rate limit exceeded for this tenant. Honor `Retry-After`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: >
+        A tenant API key, minted from the Trexure app's API-keys settings. Sent as
+        `Authorization: Bearer <key>`. Never embed a key in a browser/client bundle.
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem+json error.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+      required: [title, status]
+    Receipt:
+      type: object
+      description: >
+        The reconciled receipt. Shape mirrors the in-app receipt (corridor,
+        amounts, fx, fees, on-chain + fiat legs, privacy flags); fields vary by
+        rail (fiat off-ramp vs pool-wallet).
+      example:
+        id: rcpt_demo_fiat_settled_1
+        paymentId: pay_123
+        status: settled
+        corridor: { from: USD, to: PHP }
+        amounts:
+          source: { currency: USDC, value: "1500.00" }
+          destination: { currency: PHP, value: "84000.00" }
+        fx: { rate: "56.00", asOf: "2026-07-01T12:00:00.000Z" }
+        fees: { network: "0.00041 XLM", anchor: "PHP 50.00", platform: "0.00" }
+        onchain: { txHash: "abc…", ledger: 3500123, proofHash: "0x…", asset: USDC }
+        fiat: { provider: mock-anchor, reference: "demo-1", bankRef: "BDO-DEMO-1500" }
+        privacy: { shielded: true, viewKeyDisclosed: false }
