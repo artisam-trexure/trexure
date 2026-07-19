@@ -5,6 +5,23 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Batch disbursement — bulk CSV/paste import of recipients — #192 (part of #187)
+
+Pay N recipients at scale without typing each row. The shielded-pool batch
+(`/pool/batch`) already disburses to N recipients in one action with per-recipient
+reconciliation, receipts, and claim links (#187's acceptance criteria) — this adds
+bulk entry.
+
+- `lib/pool/batch-import.ts` — pure, client-safe `parseBatchRecipients(text)` →
+  `{ ref, amount, email }[]` from pasted CSV/TSV (documented order `ref, amount,
+  email`); skips blanks, an optional header row, and invalid/over-cap lines
+  (capped at 50 to match `poolBatchSchema`), returning a `skipped` count. Server
+  validation stays authoritative.
+- `BatchRail.tsx` — an "Import CSV" panel: paste rows → "Add rows" appends them
+  (dropping the empty starter row) with an "imported X · skipped Y" note.
+- Tests: `lib/pool/batch-import.test.ts` (parser: comma/tab, header, skips, cap)
+  + jsdom `BatchRail.test.tsx` (paste → rows populate). Offline; no DB/API change.
+
 ## Treasury Float Yield — demo video
 
 A Playwright screen-recording of the Treasury Float Yield feature, mirroring the

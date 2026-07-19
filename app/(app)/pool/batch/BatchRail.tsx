@@ -3,6 +3,7 @@
 import { useState, type JSX } from "react";
 
 import { apiPost, ApiError } from "@/lib/api/client";
+import { parseBatchRecipients, BATCH_IMPORT_MAX } from "@/lib/pool/batch-import";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { CopyButton } from "@/components/ui/CopyButton";
@@ -81,6 +82,9 @@ export function BatchRail({ csrfToken }: { csrfToken: string }): JSX.Element {
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<BatchResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [showImport, setShowImport] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importNote, setImportNote] = useState<string | null>(null);
 
   const inputCls =
     "w-full rounded-lg bg-surface-container-low border border-outline-variant px-3.5 py-2.5 text-body-md text-on-surface placeholder:text-on-surface-variant/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
@@ -93,6 +97,24 @@ export function BatchRail({ csrfToken }: { csrfToken: string }): JSX.Element {
   }
   function removeRow(i: number) {
     setRows((rs) => (rs.length === 1 ? rs : rs.filter((_, idx) => idx !== i)));
+  }
+  /** Parse pasted CSV/TSV rows and append them (dropping any blank starter rows). */
+  function importRows() {
+    const { rows: parsed, skipped } = parseBatchRecipients(importText, { max: BATCH_IMPORT_MAX });
+    if (parsed.length === 0) {
+      setImportNote(`Nothing imported${skipped ? ` · ${skipped} skipped` : ""}. Use one row per line: ref, amount, email`);
+      return;
+    }
+    const kept = rows.filter((r) => r.ref.trim()); // drop empty starter rows
+    const merged = [...kept, ...parsed].slice(0, BATCH_IMPORT_MAX);
+    const added = merged.length - kept.length;
+    const listFull = kept.length + parsed.length > BATCH_IMPORT_MAX;
+    setRows(merged.length ? merged : [emptyRow()]);
+    setImportText("");
+    setImportNote(
+      `Imported ${added} row${added === 1 ? "" : "s"}` +
+        `${skipped ? ` · ${skipped} skipped` : ""}${listFull ? ` · list full at ${BATCH_IMPORT_MAX}` : ""}.`,
+    );
   }
 
   const validRows = rows.filter((r) => r.ref.trim() && Number(r.amount) > 0);
@@ -172,11 +194,40 @@ export function BatchRail({ csrfToken }: { csrfToken: string }): JSX.Element {
           ))}
         </div>
 
+        {showImport && (
+          <div className="flex flex-col gap-2 rounded-lg border border-outline-variant bg-surface-container-low p-3">
+            <label htmlFor="batch-import" className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">
+              Paste rows — one per line: <span className="font-mono normal-case">ref, amount, email</span> (email optional)
+            </label>
+            <textarea
+              id="batch-import"
+              value={importText}
+              onChange={(e) => setImportText(e.target.value)}
+              rows={4}
+              placeholder={"Alice, 10, alice@example.com\nBob, 5\nCarol, 12.5, carol@example.com"}
+              className={`${inputCls} font-mono resize-y`}
+            />
+            <div className="flex items-center gap-3 flex-wrap">
+              <Button variant="secondary" onClick={importRows} disabled={!importText.trim()}>
+                <Icon name="playlist_add" className="text-[18px]" />
+                Add rows
+              </Button>
+              {importNote && <span className="text-body-sm text-on-surface-variant">{importNote}</span>}
+            </div>
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <Button variant="ghost" onClick={addRow}>
-            <Icon name="add" className="text-[20px]" />
-            Add receiver
-          </Button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button variant="ghost" onClick={addRow}>
+              <Icon name="add" className="text-[20px]" />
+              Add receiver
+            </Button>
+            <Button variant="ghost" onClick={() => setShowImport((v) => !v)}>
+              <Icon name="upload_file" className="text-[20px]" />
+              Import CSV
+            </Button>
+          </div>
           <Button variant="primary" onClick={onSend} disabled={!canSend}>
             <Icon
               name={sending ? "progress_activity" : "send"}
