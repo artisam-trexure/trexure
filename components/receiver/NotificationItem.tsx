@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { Icon } from "@/components/ui/Icon";
 import type { ReceiverNotification } from "@/lib/receiver/notifications";
+import { recipientStatus } from "@/lib/receiver/claim-status";
 
 /**
  * One row in the receiver claim inbox (#82). References the disbursement only —
@@ -10,6 +11,7 @@ import type { ReceiverNotification } from "@/lib/receiver/notifications";
  * the claim form; claimed rows are badged and inert.
  */
 export function NotificationItem({ n }: { n: ReceiverNotification }): JSX.Element {
+  const status = recipientStatus(n.payment.status, { claimed: n.claimed });
   return (
     <li
       className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${
@@ -27,7 +29,11 @@ export function NotificationItem({ n }: { n: ReceiverNotification }): JSX.Elemen
           from {n.payment.payerName || "a Trexure workspace"}
         </p>
         <p className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">
-          {n.payment.status}
+          {/* The "Claimed" badge (right) already conveys the claimed state, so
+              show payout progress here instead — the row never renders "Claimed"
+              twice. A just-claimed payment that hasn't advanced on-chain reads as
+              "Processing". */}
+          {status.label === "Claimed" ? "Processing" : status.label}
         </p>
       </div>
       {n.claimed ? (

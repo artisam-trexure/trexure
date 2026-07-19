@@ -12,8 +12,9 @@ export const dynamic = "force-dynamic"; // never cache authenticated data
 /**
  * Receiver claim endpoint (P3, #85). Auth is the RECEIVER session (not the
  * tenant `User` session), so a tenant user cannot claim and vice-versa. Gated
- * behind ENABLE_POOL_RAIL. This phase validates + dispatches; the wallet/bank
- * payout execution is stubbed (P4 #86 / P5 #87) and returns 501 until wired.
+ * behind ENABLE_POOL_RAIL. Validates + dispatches to `submitClaim`, which
+ * executes the wallet (on-chain pool withdraw, #86) or bank (mock-anchor
+ * off-ramp → reconcile, #87) payout and returns the settled claim result.
  */
 export async function POST(req: Request): Promise<Response> {
   if (!env.ENABLE_POOL_RAIL) {

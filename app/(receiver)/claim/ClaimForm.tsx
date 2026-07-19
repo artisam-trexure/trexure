@@ -6,20 +6,11 @@ import { apiPost, ApiError } from "@/lib/api/client";
 import { connectFreighter, FreighterError } from "@/lib/wallet/freighter";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { ClaimConfirmation, type ClaimResult } from "@/components/receiver/ClaimConfirmation";
 
 const NOTE_PREFIX = "trexure-note-v1-";
 
 type Method = "wallet" | "bank";
-type ClaimReceipt = {
-  amounts: { destination: { currency: string; value: string } };
-};
-type ClaimResult = {
-  method: Method;
-  txHash: string;
-  explorerUrl: string;
-  paymentId?: string;
-  receipt?: ClaimReceipt;
-};
 
 const inputCls =
   "w-full rounded-lg bg-surface-container-low border border-outline-variant px-3.5 py-2.5 text-body-md text-on-surface placeholder:text-on-surface-variant/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
@@ -42,7 +33,6 @@ export function ClaimForm({
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<ClaimResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [connectErr, setConnectErr] = useState<string | null>(null);
 
@@ -69,7 +59,6 @@ export function ClaimForm({
   async function onSubmit() {
     setPending(true);
     setError(null);
-    setInfo(null);
     setResult(null);
     try {
       const payout =
@@ -83,13 +72,7 @@ export function ClaimForm({
             };
       setResult(await apiPost<ClaimResult>("/api/claim", { note: note.trim(), payout }, csrfToken));
     } catch (e) {
-      // 501 = the payout path exists but its execution lands in P4/P5. Surface it
-      // as an informational notice rather than a hard error.
-      if (e instanceof ApiError && e.status === 501) {
-        setInfo(e.detail ?? "This claim path is coming soon.");
-      } else {
-        setError(e instanceof ApiError ? e.detail ?? e.message : "Something went wrong");
-      }
+      setError(e instanceof ApiError ? e.detail ?? e.message : "Something went wrong");
     } finally {
       setPending(false);
     }
@@ -184,29 +167,7 @@ export function ClaimForm({
       </Button>
 
       {error && <p className="text-body-sm text-error">{error}</p>}
-      {info && (
-        <p className="flex items-start gap-2 text-body-sm text-on-surface-variant bg-surface-container-low border border-outline-variant rounded-lg px-3 py-2">
-          <Icon name="schedule" className="text-[18px] mt-0.5" />
-          {info}
-        </p>
-      )}
-      {result && (
-        <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 flex flex-col gap-2">
-          <p className="flex items-center gap-2 text-on-surface font-medium">
-            <Icon name="check_circle" className="text-[20px] text-primary" />
-            {result.receipt
-              ? `Paid ${result.receipt.amounts.destination.value} ${result.receipt.amounts.destination.currency} — settled`
-              : "Claim settled"}
-          </p>
-          <div className="flex items-center gap-4 flex-wrap text-body-sm">
-            <a href={result.explorerUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary hover:underline font-medium">
-              <Icon name="open_in_new" className="text-[16px]" />
-              View withdraw transaction
-            </a>
-            {result.receipt && <span className="text-on-surface-variant">On-chain receipt issued.</span>}
-          </div>
-        </div>
-      )}
+      {result && <ClaimConfirmation result={result} />}
     </div>
   );
 }

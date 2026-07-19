@@ -53,7 +53,11 @@ describe("NotificationItem (#82)", () => {
         <NotificationItem n={make({ read: true, claimed: true })} />
       </ul>,
     );
-    expect(screen.getByText("Claimed")).not.toBeNull();
+    // The badge conveys "Claimed"; the status line shows payout progress instead
+    // of a duplicate "Claimed" (#190). A just-claimed, unprogressed payment reads
+    // as "Processing".
+    expect(screen.getByText("Claimed")).not.toBeNull(); // single match: the badge
+    expect(screen.getByText("Processing")).not.toBeNull(); // status line
     expect(screen.queryByText("Claim")).toBeNull();
   });
 });

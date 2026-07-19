@@ -5,6 +5,30 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Recipient claim confirmation — "₱ received" + friendly status — #190 (part of #184)
+
+The recipient cash-out now ends on a warm, consumer confirmation instead of a
+developer-oriented "settled + explorer link", and the inbox speaks pending →
+claimed → paid instead of raw `PaymentStatus` enums. Presentational only — no
+auth, middleware, or chain changes (the link-only-auth criterion of #184 stays a
+separate, security-sensitive follow-up).
+
+- `lib/receiver/claim-status.ts` — pure `recipientStatus(status, { claimed })`
+  mapping `Payment.status` → `{ pending | claimed | paid | failed }` with
+  recipient-facing labels; shared by the confirmation and the inbox so a raw enum
+  never leaks to a claimant.
+- `components/receiver/ClaimConfirmation.tsx` — success screen: a **bank**
+  cash-out leads with **"₱{amount} received"** (from the fiat receipt's
+  destination); a **wallet** payout confirms "{amount} XLM sent to your wallet".
+  Explorer link + on-chain receipt kept as secondary proof.
+- `ClaimForm.tsx` renders `ClaimConfirmation`; removed the now-dead `501 "coming
+  soon"` branch (the `/api/claim` route is fully wired — corrected its stale
+  comment too).
+- `NotificationItem.tsx` — inbox rows show the friendly label.
+- Tests: `lib/receiver/claim-status.test.ts` (pure mapping) + jsdom
+  `components/receiver/ClaimConfirmation.test.tsx` (₱-received, wallet, fallback,
+  explorer link). Offline; no DB.
+
 ## Public API — thin embeddable TypeScript SDK — #198 (part of #189)
 
 A tiny, dependency-free client other Stellar apps can embed to consume Trexure's
