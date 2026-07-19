@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { requireSession } from "../../../lib/auth/session";
+import { getSessionUser } from "../../../lib/auth/session";
 import { assertCsrf } from "../../../lib/auth/csrf";
+import { resolveApiKey } from "../../../lib/auth/api-key";
+import { enforceRateLimit } from "../../../lib/auth/rate-limit";
 import { createPayment, listPayments } from "../../../lib/payments/service";
 import { createPaymentSchema, listPaymentsQuerySchema } from "../../../lib/validation/payments";
 import { reserveIdempotent, setCachedIdempotent, releaseIdempotent, IDEM_PENDING } from "../../../lib/idempotency";
@@ -8,6 +10,38 @@ import { problem, AppError } from "../../../lib/http/problem";
 import { env } from "../../../lib/env";
 
 export const dynamic = "force-dynamic"; // never cache authenticated/tenant data
+
+// Programmatic (API-key) traffic is throttled per tenant — it bypasses the app's
+// interactive gates, so the limiter is the abuse backstop. Writes are stricter.
+const API_KEY_WRITE_LIMIT = { limit: 30, windowSec: 60 } as const;
+const API_KEY_READ_LIMIT = { limit: 120, windowSec: 60 } as const;
+
+/**
+ * Resolve the tenant for a payments request from a session cookie OR a tenant
+ * API key (`Authorization: Bearer`). API-key requests bypass CSRF (bearer tokens
+ * aren't sent ambiently by browsers) and are rate-limited per tenant instead.
+ * Returns the tenantId, or a `Response` to return early (401 / 429 / session CSRF
+ * failure surfaces as a thrown AppError from `assertCsrf`).
+ */
+async function resolvePaymentsTenant(
+  req: Request,
+  rateLimit: { limit: number; windowSec: number },
+  scope: string,
+): Promise<{ tenantId: string } | { response: Response }> {
+  const session = await getSessionUser();
+  if (session) {
+    assertCsrf(req); // interactive path keeps its CSRF gate
+    return { tenantId: session.tenantId };
+  }
+  const auth = req.headers.get("authorization") ?? "";
+  const resolved = auth.startsWith("Bearer ") ? await resolveApiKey(auth.slice("Bearer ".length).trim()) : null;
+  if (!resolved) {
+    return { response: problem(401, "Unauthorized", "A session or API key is required.") };
+  }
+  const limited = await enforceRateLimit(`api:${scope}:${resolved.tenantId}`, rateLimit);
+  if (limited) return { response: limited };
+  return { tenantId: resolved.tenantId };
+}
 
 export async function POST(req: Request): Promise<Response> {
   // Gate FIRST (mirrors the mock-anchor route): while the shielded transfer
@@ -20,8 +54,9 @@ export async function POST(req: Request): Promise<Response> {
     );
   }
   try {
-    const user = await requireSession();
-    assertCsrf(req);
+    const authed = await resolvePaymentsTenant(req, API_KEY_WRITE_LIMIT, "payments:create");
+    if ("response" in authed) return authed.response;
+    const { tenantId } = authed;
 
     const json = await req.json().catch(() => null);
     const parsed = createPaymentSchema.safeParse(json);
@@ -30,7 +65,7 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     const idemKey = req.headers.get("idempotency-key");
-    const scope = `payments:${user.tenantId}`;
+    const scope = `payments:${tenantId}`;
 
     // Reserve the key ATOMICALLY before submitting (#143). Two concurrent
     // requests with the same key can't both reach createPayment: exactly one
@@ -48,7 +83,7 @@ export async function POST(req: Request): Promise<Response> {
 
     let result;
     try {
-      result = await createPayment(user.tenantId, parsed.data);
+      result = await createPayment(tenantId, parsed.data);
     } catch (workErr) {
       // Release the reservation so a legitimate retry isn't locked out.
       if (idemKey) await releaseIdempotent(scope, idemKey);
@@ -68,13 +103,16 @@ export async function POST(req: Request): Promise<Response> {
 
 export async function GET(req: Request): Promise<Response> {
   try {
-    const user = await requireSession();
+    const authed = await resolvePaymentsTenant(req, API_KEY_READ_LIMIT, "payments:list");
+    if ("response" in authed) return authed.response;
+    const { tenantId } = authed;
+
     const url = new URL(req.url);
     const parsed = listPaymentsQuerySchema.safeParse(Object.fromEntries(url.searchParams));
     if (!parsed.success) {
       return problem(422, "Invalid query", parsed.error.issues.map((i) => i.message).join("; "));
     }
-    const page = await listPayments(user.tenantId, parsed.data);
+    const page = await listPayments(tenantId, parsed.data);
     return NextResponse.json(page, { status: 200 });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

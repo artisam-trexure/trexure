@@ -5,6 +5,21 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Public API — create + list payments via API key — #202 (part of #189)
+
+Completes the public API's create→fetch loop: a third party can now **create** and
+**list** payments with a tenant API key, not just fetch receipts.
+
+- `app/api/payments/route.ts` — `POST`/`GET` authenticate via **session (CSRF-gated)**
+  OR a **tenant API key** (`Authorization: Bearer`). The API-key path bypasses CSRF
+  (bearer tokens aren't sent ambiently by browsers) and is **rate-limited per
+  tenant** (writes 30/min, reads 120/min → `429`); `401` when neither authenticates.
+  `createPayment`/`listPayments` are tenant-scoped already, so no schema change.
+  Idempotency-Key handling unchanged.
+- `docs/api/openapi.yaml` — documented `POST`/`GET /api/payments` (+ `CreatePaymentRequest`/`Payment` schemas); `docs/api/quickstart.md` gained a create example.
+- Tests: `app/api/payments/route.test.ts` — session vs API-key vs none, CSRF-exempt
+  bearer, rate-limit 429 short-circuits create, tenant scoping (7 cases, no DB).
+
 ## Recipient claim confirmation — "₱ received" + friendly status — #190 (part of #184)
 
 The recipient cash-out now ends on a warm, consumer confirmation instead of a

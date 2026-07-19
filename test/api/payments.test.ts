@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const requireSession = vi.fn();
+const getSessionUser = vi.fn();
+const resolveApiKey = vi.fn();
+const enforceRateLimit = vi.fn();
 const assertCsrf = vi.fn();
 const createPayment = vi.fn();
 const listPayments = vi.fn();
@@ -8,7 +10,9 @@ const idemStore = new Map<string, string>();
 
 const envMock = { ENABLE_NEW_PAYMENTS: true };
 vi.mock("../../lib/env", () => ({ env: envMock }));
-vi.mock("../../lib/auth/session", () => ({ requireSession }));
+vi.mock("../../lib/auth/session", () => ({ getSessionUser }));
+vi.mock("../../lib/auth/api-key", () => ({ resolveApiKey }));
+vi.mock("../../lib/auth/rate-limit", () => ({ enforceRateLimit }));
 vi.mock("../../lib/auth/csrf", () => ({ assertCsrf }));
 vi.mock("../../lib/payments/service", () => ({ createPayment, listPayments, getPaymentById: vi.fn(), enqueueReconcile: vi.fn() }));
 const IDEM_PENDING = "__pending__";
@@ -30,7 +34,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   idemStore.clear();
   envMock.ENABLE_NEW_PAYMENTS = true;
-  requireSession.mockResolvedValue({ id: "u1", username: "a", role: "MEMBER", tenantId: "t1" });
+  getSessionUser.mockResolvedValue({ id: "u1", username: "a", role: "MEMBER", tenantId: "t1" });
+  enforceRateLimit.mockResolvedValue(null); // allowed (session path doesn't call it, but keep it safe)
 });
 
 const makeReq = (body: unknown, headers: Record<string, string> = {}) =>

@@ -20,6 +20,96 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /api/payments:
+    post:
+      operationId: createPayment
+      summary: Create a payment
+      description: >
+        Create a payment for the API key's tenant. Also usable from an interactive
+        session (CSRF-gated); API-key calls bypass CSRF and are rate-limited per
+        tenant. An optional `Idempotency-Key` header dedupes retries.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentRequest"
+      responses:
+        "201":
+          description: The created payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          description: Missing or invalid API key.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Invalid payment body.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          description: Rate limit exceeded for this tenant. Honor `Retry-After`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: New payment submission is temporarily disabled.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+    get:
+      operationId: listPayments
+      summary: List payments
+      description: Tenant-scoped and paginated. API-key calls are rate-limited per tenant.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: corridor
+          in: query
+          description: e.g. "USD->PHP"
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Page size (1–100, default 20).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: A page of payments.
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          description: Missing or invalid API key.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "429":
+          description: Rate limit exceeded for this tenant.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/payments/{id}/receipt:
     get:
       operationId: getPaymentReceipt
@@ -68,6 +158,36 @@ components:
         A tenant API key, minted from the Trexure app's API-keys settings. Sent as
         `Authorization: Bearer <key>`. Never embed a key in a browser/client bundle.
   schemas:
+    CreatePaymentRequest:
+      type: object
+      required: [recipientRef, amount, sourceAsset, targetCurrency, anchorId]
+      properties:
+        recipientRef:
+          type: string
+          maxLength: 200
+          description: Opaque label for the recipient (name, invoice id, …).
+        amount:
+          type: string
+          description: Positive decimal string, e.g. "1500.00".
+        sourceAsset:
+          type: string
+          example: USDC
+        targetCurrency:
+          type: string
+          example: PHP
+        anchorId:
+          type: string
+        memo:
+          type: string
+          maxLength: 64
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          example: PENDING
     Problem:
       type: object
       description: RFC 9457 problem+json error.

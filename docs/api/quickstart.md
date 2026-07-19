@@ -13,7 +13,27 @@ store it securely). Treat it like a password:
 - Send it as `Authorization: Bearer <key>`.
 - Never embed it in a browser/client bundle — server-to-server only.
 
-## 2. Fetch a receipt
+## 2. Create a payment
+
+```bash
+curl -sS -X POST https://app.trexure.xyz/api/payments \
+  -H "Authorization: Bearer $TREXURE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{
+    "recipientRef": "Acme Inc — invoice #42",
+    "amount": "1500.00",
+    "sourceAsset": "USDC",
+    "targetCurrency": "PHP",
+    "anchorId": "anchor_1"
+  }'
+```
+
+Returns `201` with `{ "id": "...", "status": "PENDING" }`. The optional
+`Idempotency-Key` header dedupes retries. List with
+`GET /api/payments` (same auth; supports `status`, `corridor`, `cursor`, `limit`).
+
+## 3. Fetch a receipt
 
 ```bash
 curl -sS https://app.trexure.xyz/api/payments/<PAYMENT_ID>/receipt \
@@ -53,5 +73,6 @@ Programmatic calls are rate-limited per tenant.
 
 ## Not yet available (tracked in #189)
 
-- Creating/listing **payments** over API key (currently session-only in the app).
-- A client **SDK** and **webhook-out** for settlement events.
+- **Webhook-out** for settlement events so partners can subscribe.
+- SDK methods for create/list (the [`sdk/`](../../sdk/README.md) client currently
+  wraps receipt fetch); npm publishing.
