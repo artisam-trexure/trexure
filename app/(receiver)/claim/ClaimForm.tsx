@@ -3,6 +3,7 @@
 import { useState, type JSX } from "react";
 
 import { apiPost, ApiError } from "@/lib/api/client";
+import { connectFreighter, FreighterError } from "@/lib/wallet/freighter";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
@@ -42,6 +43,22 @@ export function ClaimForm({
   const [result, setResult] = useState<ClaimResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [connectErr, setConnectErr] = useState<string | null>(null);
+
+  // Connect Freighter and auto-fill the payout address. Freighter signs
+  // client-side — no private key ever reaches our servers (#194).
+  async function connectWallet() {
+    setConnecting(true);
+    setConnectErr(null);
+    try {
+      setAddress(await connectFreighter());
+    } catch (e) {
+      setConnectErr(e instanceof FreighterError ? e.message : "Could not connect Freighter.");
+    } finally {
+      setConnecting(false);
+    }
+  }
 
   // Light client-side gate; the server does the authoritative validation.
   const noteOk = note.trim().startsWith(NOTE_PREFIX) && note.trim().length > NOTE_PREFIX.length + 100;
@@ -118,13 +135,28 @@ export function ClaimForm({
 
       {method === "wallet" ? (
         <label className="flex flex-col gap-1.5">
-          <span className={labelCls}>Stellar address (G…)</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className={labelCls}>Stellar address (G…)</span>
+            <button
+              type="button"
+              onClick={connectWallet}
+              disabled={connecting}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant px-2.5 py-1 text-body-sm text-on-surface-variant hover:text-on-surface disabled:opacity-50"
+            >
+              <Icon
+                name={connecting ? "progress_activity" : "account_balance_wallet"}
+                className={connecting ? "text-[16px] animate-spin" : "text-[16px]"}
+              />
+              {connecting ? "Connecting…" : "Connect Freighter"}
+            </button>
+          </div>
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="G…"
             className={`${inputCls} font-mono`}
           />
+          {connectErr && <span className="text-body-sm text-error">{connectErr}</span>}
           {address.trim() && !walletOk && (
             <span className="text-body-sm text-error">Enter a valid Stellar public key (G…, 56 chars).</span>
           )}

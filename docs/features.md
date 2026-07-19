@@ -5,6 +5,23 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Recipient wallet connect — Freighter in the claim form — #194 (part of #185)
+
+The recipient claim flow's wallet cash-out lets a claimant **connect Freighter**
+and auto-fill their payout address instead of pasting a raw `G…` key — the
+smallest friction-reducing slice of #185. Additive: manual paste still works, and
+no private key ever reaches our servers (Freighter signs client-side).
+
+- `lib/wallet/freighter.ts` — thin, client-only wrapper over
+  `@stellar/freighter-api` (`isFreighterAvailable`, `connectFreighter`),
+  **dynamically imported** so it never evaluates during SSR; friendly
+  `FreighterError` for not-installed / rejected.
+- `ClaimForm.tsx` — a "Connect Freighter" button on the wallet method fills the
+  address field and surfaces connect errors inline.
+- Tests: `lib/wallet/freighter.test.ts` (jsdom, SDK mocked — available/connect/
+  reject/no-address) + a `ClaimForm` connect case. The live extension path needs
+  manual QA (not exercisable in headless CI); the wrapper logic is covered.
+
 ## Public API — rate-limited receipt endpoint + OpenAPI/quickstart — #196 (part of #189)
 
 First published slice of the public API. `GET /api/payments/{id}/receipt` already
