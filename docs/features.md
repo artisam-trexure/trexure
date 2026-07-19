@@ -5,6 +5,19 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Public API — thin embeddable TypeScript SDK — #198 (part of #189)
+
+A tiny, dependency-free client other Stellar apps can embed to consume Trexure's
+public API — the composability story, paired with the OpenAPI/quickstart (#196).
+
+- `sdk/trexure.ts` — `TrexureClient({ apiKey, baseUrl?, fetch? })` with
+  `getReceipt(paymentId)`; `TrexureApiError` on non-2xx (carries HTTP status +
+  problem `detail`). Uses global `fetch` (Node 18+/browser); `fetch` is
+  injectable for tests/proxies. Never ship a tenant key in a browser bundle.
+- `sdk/README.md` — copy-in usage.
+- Tests: `sdk/trexure.test.ts` — Bearer header + URL, trailing-slash + id
+  encoding, 429/detail, non-JSON error body. Fully offline (injected fetch).
+
 ## Recipient wallet connect — Freighter in the claim form — #194 (part of #185)
 
 The recipient claim flow's wallet cash-out lets a claimant **connect Freighter**
