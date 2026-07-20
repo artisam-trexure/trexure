@@ -5,6 +5,26 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Multi-wallet connect — Freighter / LOBSTR / xBull / … — #185
+
+The recipient claim flow's "Connect wallet" now opens a wallet picker (Freighter,
+LOBSTR, xBull, Albedo, and other SEP-43 wallets) instead of Freighter-only —
+supersedes the bespoke Freighter connect (#194) with the Stellar Wallets Kit.
+
+- `lib/wallet/wallet-kit.ts` — thin, **client-only** `connectWallet()` over
+  `@creit.tech/stellar-wallets-kit`, **dynamically imported** so the (heavy)
+  wallet/WalletConnect stack never evaluates during SSR; uses `defaultModules()`
+  (browser wallets only — no Ledger/Trezor native deps). Returns the connected
+  `G…` address; `WalletError` on cancel/no-address. No private key touches our
+  servers.
+- `ClaimForm.tsx` — the wallet cash-out button now reads "Connect wallet" and
+  fills the address from any picked wallet.
+- Removed the superseded `lib/wallet/freighter.ts` + the `@stellar/freighter-api`
+  dep (the kit bundles its own Freighter module).
+- Tests: `lib/wallet/wallet-kit.test.ts` (kit mocked — init/testnet, address,
+  cancel, no-address) + `ClaimForm` connect. Live picker is manual-QA only
+  (can't drive a wallet extension in headless CI).
+
 ## Webhook-out — signed settlement events for partners — #206
 
 Partners can subscribe to `payment.settled` events instead of polling. Completes

@@ -3,7 +3,7 @@
 import { useState, type JSX } from "react";
 
 import { apiPost, ApiError } from "@/lib/api/client";
-import { connectFreighter, FreighterError } from "@/lib/wallet/freighter";
+import { connectWallet, WalletError } from "@/lib/wallet/wallet-kit";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ClaimConfirmation, type ClaimResult } from "@/components/receiver/ClaimConfirmation";
@@ -36,15 +36,16 @@ export function ClaimForm({
   const [connecting, setConnecting] = useState(false);
   const [connectErr, setConnectErr] = useState<string | null>(null);
 
-  // Connect Freighter and auto-fill the payout address. Freighter signs
-  // client-side — no private key ever reaches our servers (#194).
-  async function connectWallet() {
+  // Open the wallet picker (Freighter / LOBSTR / xBull / …) and auto-fill the
+  // payout address. Wallets sign client-side — no private key reaches our
+  // servers (#185).
+  async function handleConnectWallet() {
     setConnecting(true);
     setConnectErr(null);
     try {
-      setAddress(await connectFreighter());
+      setAddress(await connectWallet());
     } catch (e) {
-      setConnectErr(e instanceof FreighterError ? e.message : "Could not connect Freighter.");
+      setConnectErr(e instanceof WalletError ? e.message : "Could not connect a wallet.");
     } finally {
       setConnecting(false);
     }
@@ -122,7 +123,7 @@ export function ClaimForm({
             <span className={labelCls}>Stellar address (G…)</span>
             <button
               type="button"
-              onClick={connectWallet}
+              onClick={handleConnectWallet}
               disabled={connecting}
               className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant px-2.5 py-1 text-body-sm text-on-surface-variant hover:text-on-surface disabled:opacity-50"
             >
@@ -130,7 +131,7 @@ export function ClaimForm({
                 name={connecting ? "progress_activity" : "account_balance_wallet"}
                 className={connecting ? "text-[16px] animate-spin" : "text-[16px]"}
               />
-              {connecting ? "Connecting…" : "Connect Freighter"}
+              {connecting ? "Connecting…" : "Connect wallet"}
             </button>
           </div>
           <input

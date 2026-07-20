@@ -2,10 +2,10 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 
-const { connectFreighter } = vi.hoisted(() => ({ connectFreighter: vi.fn() }));
-vi.mock("@/lib/wallet/freighter", () => ({
-  connectFreighter,
-  FreighterError: class FreighterError extends Error {},
+const { connectWallet } = vi.hoisted(() => ({ connectWallet: vi.fn() }));
+vi.mock("@/lib/wallet/wallet-kit", () => ({
+  connectWallet,
+  WalletError: class WalletError extends Error {},
 }));
 
 import { ClaimForm } from "../ClaimForm";
@@ -29,11 +29,11 @@ describe("ClaimForm prefill (#81)", () => {
   });
 });
 
-describe("ClaimForm Freighter connect (#194)", () => {
-  it("fills the Stellar address when Freighter connects", async () => {
-    connectFreighter.mockResolvedValue(G);
+describe("ClaimForm wallet connect (#185)", () => {
+  it("fills the Stellar address when a wallet connects", async () => {
+    connectWallet.mockResolvedValue(G);
     render(<ClaimForm csrfToken="x" />); // wallet is the default method
-    fireEvent.click(screen.getByText("Connect Freighter"));
+    fireEvent.click(screen.getByText("Connect wallet"));
     await waitFor(() =>
       expect((screen.getByPlaceholderText("G…") as HTMLInputElement).value).toBe(G),
     );
