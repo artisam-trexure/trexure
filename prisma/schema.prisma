@@ -108,6 +108,7 @@ model Tenant {
   anchors        AnchorConfig[]
   yieldConfig    YieldConfig?
   yieldPositions YieldPosition[]
+  webhookEndpoints WebhookEndpoint[]
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 }
@@ -368,6 +369,24 @@ model AnchorConfig {
   webhookSecret Bytes // encrypted at rest
   config        Json
   createdAt     DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+// Outbound webhook endpoint (#206). A tenant registers a URL + HMAC secret to
+// receive signed settlement events. The secret is encrypted at rest (ciphertext
+// + per-record nonce), never stored or logged in plaintext.
+model WebhookEndpoint {
+  id               String    @id @default(cuid())
+  tenantId         String
+  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+  url              String
+  secretCiphertext Bytes // AES-256-GCM, encrypted at rest
+  secretNonce      Bytes
+  active           Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  lastDeliveryAt   DateTime?
 
   @@index([tenantId])
 }

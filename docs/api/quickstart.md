@@ -71,8 +71,50 @@ legs, privacy flags — the same document the app renders). Example:
 The endpoint is **tenant-scoped**: a key only sees its own tenant's payments.
 Programmatic calls are rate-limited per tenant.
 
+## 4. Subscribe to settlement webhooks
+
+Register an HTTPS endpoint (from the app's webhook settings, session-authed) and
+Trexure will POST a signed `payment.settled` event when a payment settles:
+
+```bash
+curl -sS -X POST https://app.trexure.xyz/api/webhooks/endpoints \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "https://your-app.example.com/hooks/trexure" }'
+# → 201 { "id": "...", "url": "...", "secret": "whsec_…" }   (secret shown ONCE)
+```
+
+Each delivery carries an `X-Trexure-Signature` header — a hex **HMAC-SHA256 of the
+raw request body** using your endpoint secret. Verify it before trusting the event
+(constant-time compare):
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verify(rawBody: string, signature: string, secret: string): boolean {
+  const expected = createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
+  const a = Buffer.from(expected), b = Buffer.from(signature);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+```
+
+Event body:
+
+```json
+{
+  "id": "evt_pay_123",
+  "type": "payment.settled",
+  "created": "2026-07-20T00:00:00.000Z",
+  "data": {
+    "paymentId": "pay_123",
+    "status": "SETTLED",
+    "receiptUrl": "https://app.trexure.xyz/api/payments/pay_123/receipt"
+  }
+}
+```
+
+Delivery is at-least-once with retry/backoff; dedupe on `id`. Failures never affect
+reconciliation. Then `GET`/`DELETE /api/webhooks/endpoints[/{id}]` to list/remove.
+
 ## Not yet available (tracked in #189)
 
-- **Webhook-out** for settlement events so partners can subscribe.
-- SDK methods for create/list (the [`sdk/`](../../sdk/README.md) client currently
-  wraps receipt fetch); npm publishing.
+- npm-published SDK + a hosted OpenAPI docs site.

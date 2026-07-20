@@ -35,6 +35,18 @@ export const chainWebhookSchema = z
   .strict();
 export type ChainWebhookEvent = z.infer<typeof chainWebhookSchema>;
 
+/** Register an outbound webhook endpoint (#206). HTTPS-only for signed delivery. */
+export const createWebhookEndpointSchema = z
+  .object({
+    url: z
+      .string()
+      .url("must be a valid URL")
+      .max(2048)
+      .refine((u) => u.startsWith("https://"), "url must be https"),
+  })
+  .strict();
+export type CreateWebhookEndpointInput = z.infer<typeof createWebhookEndpointSchema>;
+
 /** Body for POST /api/mock-anchor/payout. */
 export const mockPayoutSchema = z
   .object({

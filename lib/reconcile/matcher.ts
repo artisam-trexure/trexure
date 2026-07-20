@@ -1,7 +1,9 @@
 import "server-only";
 import { prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
+import { logger } from "../log";
 import { buildReceipt } from "./receipt";
+import { deliverSettlementWebhooks } from "../webhooks/deliver";
 
 const D = Prisma.Decimal;
 // Realized fiat may deviate from the quoted destination by up to 1% (FX/slippage).
@@ -56,5 +58,14 @@ export async function tryReconcile(
   if (updated.count === 0) return "SETTLED"; // concurrently settled
 
   await buildReceipt(paymentId);
+
+  // Notify subscribed partners (#206) — fire-and-forget: delivery must never
+  // block or fail reconciliation. `deliverSettlementWebhooks` already swallows
+  // its own errors; the extra `.catch` guards against an unhandled rejection
+  // crashing the worker.
+  void deliverSettlementWebhooks({ paymentId, tenantId: payment.tenantId, status: "SETTLED" }).catch((err: unknown) =>
+    logger.warn({ err, paymentId }, "settlement webhook delivery failed"),
+  );
+
   return "SETTLED";
 }

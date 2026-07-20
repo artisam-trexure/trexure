@@ -5,6 +5,32 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Webhook-out — signed settlement events for partners — #206
+
+Partners can subscribe to `payment.settled` events instead of polling. Completes
+the composability story alongside the public API + SDK.
+
+- **`WebhookEndpoint`** model (migration `20260720000000_add_webhook_endpoint`) —
+  tenant-scoped; the HMAC secret is **encrypted at rest** (ciphertext + nonce,
+  never plaintext). Added to `DIRECT_TENANT_MODELS`.
+- **`lib/webhooks/outbound.ts`** — `buildSettlementEvent` + `signEvent` (reuses the
+  same `signHmac`/`verifyHmac` as inbound anchor webhooks, so partners verify with
+  a shared secret over the raw body).
+- **`lib/webhooks/deliver.ts`** — loads a tenant's active endpoints on settlement,
+  signs, and POSTs `X-Trexure-Signature` with retry/backoff + timeout. **Never
+  throws** — a dead partner endpoint can't affect reconciliation.
+- **`lib/reconcile/matcher.ts`** — fires delivery fire-and-forget on the genuine
+  `→ SETTLED` transition (not on the concurrent-settle no-op).
+- **`/api/webhooks/endpoints`** (POST create → secret shown once; GET list without
+  secrets) + `[id]` DELETE — session-authed, tenant-scoped, audit-logged.
+- Docs: partner-facing "Subscribe to settlement webhooks" in
+  `docs/api/quickstart.md` (register + verify signature + payload).
+- Tests: outbound round-trip vs `verifyHmac`, delivery (sign/retry/give-up/skip/
+  never-throw), both routes, and matcher unchanged — 21 new cases, all offline.
+
+> Migration is hand-written to the repo's SQL conventions but **not applied in
+> the sandbox** (no DB); CI's `prisma migrate` + DB-backed suite validate it.
+
 ## Public API — create + list payments via API key — #202 (part of #189)
 
 Completes the public API's create→fetch loop: a third party can now **create** and

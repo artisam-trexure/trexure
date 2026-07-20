@@ -31,6 +31,7 @@ const DIRECT_TENANT_MODELS = new Set([
   "SalaryAdvance",
   "YieldConfig",
   "YieldPosition",
+  "WebhookEndpoint",
 ]);
 // Models scoped through their parent Payment relation (no own tenantId column).
 const RELATION_TENANT_MODELS = new Set(["PaymentLeg", "Receipt"]);
