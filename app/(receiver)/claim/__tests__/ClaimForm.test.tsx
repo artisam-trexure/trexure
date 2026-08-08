@@ -29,6 +29,37 @@ describe("ClaimForm prefill (#81)", () => {
   });
 });
 
+describe("ClaimForm link-only claim (#184)", () => {
+  const NOTE = "trexure-note-v1-" + "a".repeat(192);
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Submit a valid wallet claim and return the body that reached the API. */
+  async function submitWith(props: { claimToken?: string }) {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ method: "wallet", txHash: "t", explorerUrl: "https://x" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ClaimForm csrfToken="x" initialNote={NOTE} {...props} />);
+    fireEvent.change(screen.getByPlaceholderText("G…"), { target: { value: G } });
+    fireEvent.click(screen.getByText("Claim my payment"));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    return JSON.parse(fetchMock.mock.calls[0]![1].body as string) as Record<string, unknown>;
+  }
+
+  it("sends the link token so a recipient with no account can claim", async () => {
+    expect(await submitWith({ claimToken: "tok_abc" })).toMatchObject({ claimToken: "tok_abc" });
+  });
+
+  it("omits it entirely for a signed-in receiver (session auth)", async () => {
+    expect(await submitWith({})).not.toHaveProperty("claimToken");
+  });
+});
+
 describe("ClaimForm wallet connect (#185)", () => {
   it("fills the Stellar address when a wallet connects", async () => {
     connectWallet.mockResolvedValue(G);

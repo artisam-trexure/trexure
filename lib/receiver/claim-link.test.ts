@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 
 import { prisma } from "@/lib/db";
-import { createClaimLink, revealClaimLink, emailClaimLink } from "@/lib/receiver/claim-link";
+import { createClaimLink, revealClaimLink, emailClaimLink, authorizeClaimLink } from "@/lib/receiver/claim-link";
 
 const TENANT = "test_tenant_claimlink";
 const NOTE = "trexure-note-v1-" + "a".repeat(192);
@@ -84,6 +84,35 @@ describe("claim links (#81)", () => {
       data: { expiresAt: new Date(Date.now() - 1000) },
     });
     expect(await revealClaimLink(token)).toBeNull();
+  });
+
+  it("authorizes a claim against exactly one payment, account or not (#184)", async () => {
+    const payment = await makePayment("authz");
+    const token = await createClaimLink(payment.id, NOTE, "nobody@example.com");
+
+    // No Receiver row for that address — the link still authorizes the claim.
+    const grant = await authorizeClaimLink(token);
+    expect(grant).toEqual({ paymentId: payment.id, email: "nobody@example.com", receiverId: null });
+
+    // Once that address does have an account, the claim gets attributed to it.
+    const receiver = await prisma.receiver.create({
+      data: { email: "nobody@example.com", passwordHash: "x" },
+    });
+    expect((await authorizeClaimLink(token))?.receiverId).toBe(receiver.id);
+    await prisma.receiver.delete({ where: { id: receiver.id } });
+  });
+
+  it("refuses to authorize an unknown or expired token", async () => {
+    expect(await authorizeClaimLink("")).toBeNull();
+    expect(await authorizeClaimLink("not-a-real-token")).toBeNull();
+
+    const payment = await makePayment("authz-expired");
+    const token = await createClaimLink(payment.id, NOTE, "off@example.com");
+    await prisma.claimLink.update({
+      where: { paymentId: payment.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    expect(await authorizeClaimLink(token)).toBeNull();
   });
 
   it("emails the link and records send status via the mock provider", async () => {

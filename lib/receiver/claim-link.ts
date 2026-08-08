@@ -19,9 +19,16 @@ import { buildClaimEmail } from "@/lib/email/templates";
  *
  * The note is stored encrypted under a key DERIVED FROM the raw link token; the
  * token lives only in the email (we persist just its sha256 for lookup), so a DB
- * read alone can't recover the note. Reveal is gated twice: the caller must hold
- * the token (from the email) AND be an authenticated receiver (the page calls
- * `requireReceiver` before `revealClaimLink`).
+ * read alone can't recover the note.
+ *
+ * The token is the ONLY credential (#184): a recipient who has never signed up
+ * opens the emailed link and cashes out. That is deliberate — the link is a
+ * 256-bit bearer secret, single-payment scoped, and 14-day bounded, and the
+ * whole point of the recipient surface is that no account stands between a
+ * contractor and their pay. Everything a link holder can reach is bound to the
+ * one payment behind that token (`authorizeClaimLink` → `paymentId`), so a leaked
+ * link exposes exactly that payout and nothing else — no tenant data, no other
+ * recipients.
  */
 
 const LINK_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
@@ -84,11 +91,47 @@ export type RevealedClaim = {
   payment: { id: string; sourceAmount: string; sourceAsset: string; status: string; payerName: string };
 };
 
+export type ClaimGrant = {
+  /** The one payment this link authorizes a claim against. */
+  paymentId: string;
+  /** Address the link was mailed to — the recipient's identity for audit/log. */
+  email: string;
+  /**
+   * Existing `Receiver` persona for that email, when one exists. Null for a
+   * recipient who never signed up — the link-only path (#184) that lets them
+   * cash out anyway; the claim then settles with a null `Payment.receiverId`.
+   */
+  receiverId: string | null;
+};
+
+/**
+ * Authorize a claim submission with nothing but the emailed link token (#184).
+ *
+ * Returns null when the token is unknown or expired — the caller MUST treat that
+ * as 401 and must bind the resulting `paymentId` to whatever the claimant
+ * submits, so holding one link can never claim a different payment.
+ */
+export async function authorizeClaimLink(token: string): Promise<ClaimGrant | null> {
+  if (!token) return null;
+  const link = await prisma.claimLink.findUnique({
+    where: { tokenHash: hashToken(token) },
+    select: { paymentId: true, email: true, expiresAt: true },
+  });
+  if (!link) return null;
+  if (link.expiresAt.getTime() <= Date.now()) return null;
+
+  const receiver = await prisma.receiver.findUnique({
+    where: { email: link.email },
+    select: { id: true },
+  });
+  return { paymentId: link.paymentId, email: link.email, receiverId: receiver?.id ?? null };
+}
+
 /**
  * Reveal the note behind a claim link. Returns null when the token is unknown,
- * expired, or fails authenticated decryption (tampered ciphertext). The CALLER
- * must have already authenticated the receiver — this function does not itself
- * check the session (the access page gates it with `requireReceiver`).
+ * expired, or fails authenticated decryption (tampered ciphertext). The token IS
+ * the credential — holding it is what authorizes the reveal (#184), and it only
+ * ever unlocks the single payment it was minted for.
  */
 export async function revealClaimLink(token: string): Promise<RevealedClaim | null> {
   if (!token) return null;

@@ -18,7 +18,11 @@ function isPublic(pathname: string): boolean {
 // tenant session, so the two personas stay isolated. `/api/claim` enforces
 // receiver auth in its handler (requireReceiver), so middleware just lets it
 // reach the handler rather than applying the tenant gate.
-const RECEIVER_PUBLIC_EXACT = new Set(["/claim/login", "/claim/register"]);
+// `/claim/access` is public because the `?t=` token in the URL IS the credential
+// (#184) — the page authenticates it itself via `revealClaimLink`, exactly like
+// the no-login disclosure pages above. Forcing a login here was the last thing
+// standing between a contractor and their pay.
+const RECEIVER_PUBLIC_EXACT = new Set(["/claim/login", "/claim/register", "/claim/access"]);
 
 function isReceiverArea(pathname: string): boolean {
   return (

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { DemoReplayController } from "../../components/demo/DemoReplayController";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -32,6 +32,12 @@ function mockFetchSequence() {
 describe("DemoReplayController", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
+    // vitest globals:false disables Testing Library's automatic cleanup, and the
+    // whole suite shares one jsdom document (pool: forks, singleFork). Skipping
+    // this leaves a mounted DemoReplayController in the DOM, which then makes
+    // the NEXT jsdom file's `getByText("Demo Replay")` fail with "found multiple
+    // elements" — an order-dependent flake, not a bug in that file.
+    cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });

@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 
 import { env } from "@/lib/env";
-import { requireReceiver } from "@/lib/receiver/session";
 import { revealClaimLink } from "@/lib/receiver/claim-link";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { Icon } from "@/components/ui/Icon";
@@ -14,10 +13,14 @@ import { ClaimForm } from "../ClaimForm";
 export const dynamic = "force-dynamic";
 
 /**
- * Emailed claim-link landing (#81). The receiver arrives here from the email
- * CTA. Middleware has already forced a receiver login (preserving `?t=`), so by
- * the time we render, the caller is authenticated AND holds the token — only
- * then do we decrypt + reveal the note and pre-fill the claim form.
+ * Emailed claim-link landing (#81, opened up in #184). The recipient arrives
+ * here from the email CTA holding the `?t=` token, and that token is the only
+ * credential they need — no account, no login. We decrypt + reveal the note it
+ * unlocks, pre-fill the claim form, and hand the token back to the form so the
+ * eventual `POST /api/claim` authenticates the same way.
+ *
+ * The token stays scoped to one payment end-to-end (`authorizeClaimLink` binds
+ * the submission to it), so a shared or leaked URL exposes that payout alone.
  */
 export default async function ClaimAccessPage({
   searchParams,
@@ -25,9 +28,9 @@ export default async function ClaimAccessPage({
   searchParams: Promise<{ t?: string }>;
 }): Promise<JSX.Element> {
   if (!env.ENABLE_POOL_RAIL) notFound();
-  await requireReceiver();
   const { t } = await searchParams;
-  const revealed = await revealClaimLink(typeof t === "string" ? t : "");
+  const token = typeof t === "string" ? t : "";
+  const revealed = await revealClaimLink(token);
   const csrfToken = (await cookies()).get(CSRF_COOKIE_NAME)?.value ?? "";
 
   if (!revealed) {
@@ -65,7 +68,7 @@ export default async function ClaimAccessPage({
           secure link — just choose where to be paid.
         </p>
       </div>
-      <ClaimForm csrfToken={csrfToken} initialNote={revealed.note} />
+      <ClaimForm csrfToken={csrfToken} initialNote={revealed.note} claimToken={token} />
     </div>
   );
 }

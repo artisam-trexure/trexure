@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+
+// globals:false disables Testing Library's automatic cleanup, and the suite
+// shares one jsdom document — an unmounted render here leaks into the next file.
+afterEach(cleanup);
 
 describe("StatusBadge", () => {
   it("renders the SETTLED gold token and label", () => {

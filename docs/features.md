@@ -5,6 +5,51 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Link-only recipient claim — no account between a contractor and their pay — #184
+
+Closes the last gap in the recipient surface: a contractor who has **never signed
+up** opens the emailed link and cashes out. Previously `/claim/access?t=…` was
+behind a receiver login wall (middleware bounced to `/claim/login?next=…`), so
+the "user-facing" flow still demanded an account — the criterion #190 explicitly
+left as a security-sensitive follow-up.
+
+- **`authorizeClaimLink(token)`** (`lib/receiver/claim-link.ts`) — the token is the
+  credential. Validates the sha256 lookup + 14-day expiry and returns the single
+  `paymentId` it was minted for, plus the `Receiver` id **if** that email happens
+  to have an account (so an existing user's claim still gets attributed) and
+  `null` if not.
+- **`/claim/access` is public** (`middleware.ts`) — the page authenticates `?t=`
+  itself via `revealClaimLink`, exactly like the no-login disclosure pages
+  (`/verify/…`, #128). Every other receiver page stays session-gated.
+- **`POST /api/claim`** accepts either auth: a `claimToken` in the body, or the
+  existing receiver session. The token path is **CSRF-exempt by construction** —
+  the credential rides in the body, not as an ambient cookie, so a cross-site
+  page has nothing to forge with (same reasoning as the bearer API-key path on
+  `/api/payments`, #202) — and **rate-limited 10/min per token** so it can't be
+  used to grind notes.
+- **Scoped to one payout.** `submitClaim` now takes a `ClaimAuth`
+  (`{ receiverId: string | null, paymentId? }`); `resolveClaimablePayment` rejects
+  any note that doesn't resolve to the granted payment, as a 404 rather than a
+  403 so a link holder can't probe which notes exist. `Payment.receiverId` was
+  already nullable, so an account-free claim settles unattributed — no schema
+  change.
+- Tests: `authorizeClaimLink` (grant, attribution once an account exists, unknown
+  + expired), the route's four token cases (claims without session/CSRF, 401 on a
+  dead token, 429 under the grinder, 422 still validates), the binding + null-
+  receiver settlement against a real DB, the reworked middleware expectation, and
+  `ClaimForm` sending/omitting the token — 11 new cases.
+
+> A leaked link exposes exactly the one payout it was minted for: no tenant data,
+> no other recipients, and it dies after 14 days or on first settlement.
+
+Also fixed a latent, order-dependent test flake the new cases surfaced: with
+`globals: false` Testing Library's auto-cleanup is off and the whole suite shares
+one jsdom document (`pool: forks`, `singleFork`), so
+`tests/demo/replay-controller.test.tsx` and `components/ui/__tests__/StatusBadge.test.tsx`
+were leaving mounted trees behind. That made the *next* jsdom file's `getByText`
+fail with "found multiple elements" whenever file scheduling put them adjacent
+(reproduced ~2 runs in 15; 20/20 green after adding `afterEach(cleanup)` to both).
+
 ## Multi-wallet connect — Freighter / LOBSTR / xBull / … — #185
 
 The recipient claim flow's "Connect wallet" now opens a wallet picker (Freighter,

@@ -107,7 +107,7 @@ afterAll(async () => {
 
 describe("wallet claim (P4)", () => {
   it("withdraws, writes the ONCHAIN leg, settles, and builds an on-chain-only receipt", async () => {
-    const res = await submitClaim(receiverId, { note: noteString, payout: { method: "wallet", address: G } });
+    const res = await submitClaim({ receiverId }, { note: noteString, payout: { method: "wallet", address: G } });
 
     expect(res.method).toBe("wallet");
     expect(res.txHash).toBe("txwithdraw1");
@@ -134,7 +134,7 @@ describe("wallet claim (P4)", () => {
   it("clears an in-app claim notification for the disbursement on success (#82)", async () => {
     await prisma.notification.create({ data: { receiverId, paymentId, type: "CLAIM" } });
 
-    await submitClaim(receiverId, { note: noteString, payout: { method: "wallet", address: G } });
+    await submitClaim({ receiverId }, { note: noteString, payout: { method: "wallet", address: G } });
 
     const notif = await prisma.notification.findFirstOrThrow({ where: { paymentId } });
     expect(notif.claimedAt).not.toBeNull();
@@ -142,23 +142,48 @@ describe("wallet claim (P4)", () => {
   });
 
   it("rejects a double-claim (409) without withdrawing again", async () => {
-    await submitClaim(receiverId, { note: noteString, payout: { method: "wallet", address: G } });
+    await submitClaim({ receiverId }, { note: noteString, payout: { method: "wallet", address: G } });
     expect(createPoolWithdraw).toHaveBeenCalledTimes(1);
 
     await expect(
-      submitClaim(receiverId, { note: noteString, payout: { method: "wallet", address: G } }),
+      submitClaim({ receiverId }, { note: noteString, payout: { method: "wallet", address: G } }),
     ).rejects.toMatchObject({ status: 409 });
     // The spent-nullifier pre-check short-circuits before any second withdraw.
     expect(createPoolWithdraw).toHaveBeenCalledTimes(1);
   });
 
+  // #184 — the account-free path: authorization is the emailed link, so the
+  // claimant may have no `Receiver` row at all, and the grant is pinned to the
+  // one payment the link was minted for.
+  it("settles a link-only claim with no receiver account (receiverId stays null)", async () => {
+    const res = await submitClaim(
+      { receiverId: null, paymentId },
+      { note: noteString, payout: { method: "wallet", address: G } },
+    );
+
+    expect(res.paymentId).toBe(paymentId);
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    expect(payment.status).toBe("SETTLED");
+    expect(payment.receiverId).toBeNull();
+  });
+
+  it("refuses a note that isn't the payment the claim link granted", async () => {
+    await expect(
+      submitClaim(
+        { receiverId: null, paymentId: "some_other_payment" },
+        { note: noteString, payout: { method: "wallet", address: G } },
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(createPoolWithdraw).not.toHaveBeenCalled();
+  });
+
   it("404s when no disbursement matches the note", async () => {
     const orphan = serializeNote(generateNote(5_000_000n));
     await expect(
-      submitClaim(receiverId, { note: orphan, payout: { method: "wallet", address: G } }),
+      submitClaim({ receiverId }, { note: orphan, payout: { method: "wallet", address: G } }),
     ).rejects.toBeInstanceOf(AppError);
     await expect(
-      submitClaim(receiverId, { note: orphan, payout: { method: "wallet", address: G } }),
+      submitClaim({ receiverId }, { note: orphan, payout: { method: "wallet", address: G } }),
     ).rejects.toMatchObject({ status: 404 });
     expect(createPoolWithdraw).not.toHaveBeenCalled();
   });
@@ -168,7 +193,7 @@ const BANK = { method: "bank" as const, bankCode: "BDO", accountName: "Alice Dev
 
 describe("bank claim (P5)", () => {
   it("withdraws to custody, off-ramps, reconciles both legs → SETTLED + fiat receipt", async () => {
-    const res = await submitClaim(receiverId, { note: noteString, payout: BANK });
+    const res = await submitClaim({ receiverId }, { note: noteString, payout: BANK });
 
     expect(res.method).toBe("bank");
     expect(res.txHash).toBe("txwithdraw1");
@@ -205,7 +230,7 @@ describe("bank claim (P5)", () => {
       return { providerRef: "r", bankRef: "b", status: "failed" as const };
     });
 
-    await expect(submitClaim(receiverId, { note: noteString, payout: BANK })).rejects.toMatchObject({ status: 502 });
+    await expect(submitClaim({ receiverId }, { note: noteString, payout: BANK })).rejects.toMatchObject({ status: 502 });
 
     // The withdraw already happened (ONCHAIN leg present); payment is FAILED, not SETTLED.
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { legs: true } });

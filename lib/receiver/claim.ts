@@ -37,14 +37,24 @@ const OFFRAMP_CURRENCY = "PHP";
 /** Public field as stored on the disbursement `Payment` (see lib/pool/deposit.ts). */
 const hex32 = (x: bigint): string => "0x" + x.toString(16).padStart(64, "0");
 
-export async function submitClaim(receiverId: string, input: ClaimInput): Promise<ClaimResult> {
+/**
+ * How the claimant proved they may claim.
+ * - `receiverId`: the signed-in `Receiver`, or null for a link-only claimant
+ *   (#184) who never created an account — the payment then settles unattributed.
+ * - `paymentId`: set when authorization came from an emailed claim link. The
+ *   claim is then BOUND to that payment: a link holder who somehow obtains a
+ *   different note still cannot spend it here.
+ */
+export type ClaimAuth = { receiverId: string | null; paymentId?: string };
+
+export async function submitClaim(auth: ClaimAuth, input: ClaimInput): Promise<ClaimResult> {
   // Belt-and-suspenders: the schema already validated round-trip parseability.
   parseNote(input.note);
 
   const result =
     input.payout.method === "wallet"
-      ? await claimToWallet(receiverId, input.note, input.payout.address)
-      : await claimToBank(receiverId, input.note, input.payout);
+      ? await claimToWallet(auth, input.note, input.payout.address)
+      : await claimToBank(auth, input.note, input.payout);
 
   // #82: a successful claim clears any in-app notification for this disbursement
   // (unread badge drops, inbox shows "claimed"). Best-effort — never fail an
@@ -64,17 +74,30 @@ export async function submitClaim(receiverId: string, input: ClaimInput): Promis
  * payment to SETTLED, and build an on-chain-only receipt. Double-claim is
  * rejected here (DB pre-check) AND on-chain (the spent nullifier).
  */
-async function claimToWallet(receiverId: string, noteString: string, address: string): Promise<ClaimResult> {
+/**
+ * Resolve the disbursement a note points at and check it is still claimable.
+ *
+ * When `auth.paymentId` is set (a claim-link grant, #184) the note MUST resolve
+ * to that same payment — the link authorizes one payout, not "any note the
+ * bearer can get hold of". Reported as 404 rather than 403 so a link holder
+ * can't use the response to probe which notes exist.
+ */
+async function resolveClaimablePayment(auth: ClaimAuth, noteString: string) {
   const note = parseNote(noteString);
   const commitment = hex32(note.commitment);
 
   const payment = await prisma.payment.findFirst({ where: { poolCommitment: commitment } });
-  if (!payment) {
+  if (!payment || (auth.paymentId && payment.id !== auth.paymentId)) {
     throw new AppError(404, "Unknown note", "No disbursement matches this note.");
   }
   if (payment.status === "SETTLED" || payment.poolNullifierHash) {
     throw new AppError(409, "Already claimed", "This note has already been claimed.");
   }
+  return { note, payment };
+}
+
+async function claimToWallet(auth: ClaimAuth, noteString: string, address: string): Promise<ClaimResult> {
+  const { note, payment } = await resolveClaimablePayment(auth, noteString);
 
   // Real ZK withdraw. If the note was already spent on-chain (e.g. via the
   // standalone rail), the contract rejects it here even if the pre-check raced.
@@ -95,7 +118,7 @@ async function claimToWallet(receiverId: string, noteString: string, address: st
     }),
     prisma.payment.update({
       where: { id: payment.id },
-      data: { status: "SETTLED", poolNullifierHash: hex32(note.nullifierHash), receiverId },
+      data: { status: "SETTLED", poolNullifierHash: hex32(note.nullifierHash), receiverId: auth.receiverId },
     }),
   ]);
 
@@ -123,17 +146,8 @@ async function claimToWallet(receiverId: string, noteString: string, address: st
  * throws 502 — the XLM sits in custody for a manual refund (real PDAX, #69, would
  * automate the reversal).
  */
-async function claimToBank(receiverId: string, noteString: string, bank: ClaimBankPayout): Promise<ClaimResult> {
-  const note = parseNote(noteString);
-  const commitment = hex32(note.commitment);
-
-  const payment = await prisma.payment.findFirst({ where: { poolCommitment: commitment } });
-  if (!payment) {
-    throw new AppError(404, "Unknown note", "No disbursement matches this note.");
-  }
-  if (payment.status === "SETTLED" || payment.poolNullifierHash) {
-    throw new AppError(409, "Already claimed", "This note has already been claimed.");
-  }
+async function claimToBank(auth: ClaimAuth, noteString: string, bank: ClaimBankPayout): Promise<ClaimResult> {
+  const { note, payment } = await resolveClaimablePayment(auth, noteString);
 
   // 1) Real ZK withdraw into custody (the server/relayer account holds the XLM
   //    while the off-ramp settles). Rejected on-chain if the nullifier is spent.
@@ -164,7 +178,7 @@ async function claimToBank(receiverId: string, noteString: string, bank: ClaimBa
         status: "ONCHAIN_CONFIRMED",
         payoutMethod: "POOL_BANK",
         poolNullifierHash: hex32(note.nullifierHash),
-        receiverId,
+        receiverId: auth.receiverId,
         corridorTo: OFFRAMP_CURRENCY,
         targetCurrency: OFFRAMP_CURRENCY,
         targetAmount: targetPhp,

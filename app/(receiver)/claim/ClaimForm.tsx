@@ -19,9 +19,16 @@ const labelCls = "text-label-mono uppercase tracking-widest text-on-surface-vari
 export function ClaimForm({
   csrfToken,
   initialNote = "",
+  claimToken,
 }: {
   csrfToken: string;
   initialNote?: string;
+  /**
+   * The emailed link's token, when the claimant arrived via `/claim/access?t=`
+   * (#184). Sent with the claim so a recipient with no account can cash out;
+   * absent for a signed-in receiver, who authenticates by session instead.
+   */
+  claimToken?: string;
 }): JSX.Element {
   const [note, setNote] = useState(initialNote);
   const [method, setMethod] = useState<Method>("wallet");
@@ -71,7 +78,8 @@ export function ClaimForm({
               accountName: accountName.trim(),
               accountNumber: accountNumber.trim(),
             };
-      setResult(await apiPost<ClaimResult>("/api/claim", { note: note.trim(), payout }, csrfToken));
+      const body = claimToken ? { note: note.trim(), payout, claimToken } : { note: note.trim(), payout };
+      setResult(await apiPost<ClaimResult>("/api/claim", body, csrfToken));
     } catch (e) {
       setError(e instanceof ApiError ? e.detail ?? e.message : "Something went wrong");
     } finally {

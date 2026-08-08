@@ -67,13 +67,14 @@ describe("middleware", () => {
     expect(res.headers.get("location")).toContain("/claim/login");
   });
 
-  it("preserves the full path + query in `next` so an emailed claim link survives login (#81)", () => {
-    const res = middleware(req("/claim/access?t=SECRET_TOKEN"));
-    expect(res.status).toBe(307);
-    const loc = res.headers.get("location")!;
-    // next carries the token (URL-encoded); it must not leak as a bare ?t= on the login URL.
-    expect(loc).toContain("next=%2Fclaim%2Faccess%3Ft%3DSECRET_TOKEN");
-    expect(new URL(loc).searchParams.get("t")).toBeNull();
+  it("lets an emailed claim link through with no session — the token is the credential (#184)", () => {
+    // The page authenticates `?t=` itself (revealClaimLink); a login wall here
+    // would put an account between a contractor and their pay.
+    expect(middleware(req("/claim/access?t=SECRET_TOKEN")).status).toBe(200);
+  });
+
+  it("still gates every other receiver page, token-shaped query or not", () => {
+    expect(middleware(req("/claim/inbox?t=SECRET_TOKEN")).status).toBe(307);
   });
 
   it("does NOT accept a tenant session for the receiver area (isolation)", () => {
