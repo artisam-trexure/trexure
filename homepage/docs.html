@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Documentation — Trexure</title>
+<meta name="description" content="How Trexure works: quickstart, API reference, architecture, the Groth16-on-Soroban ZK layer, webhooks and the receipt schema." />
+<meta name="theme-color" content="#1A1025" />
+<meta property="og:title" content="Trexure Documentation" />
+<meta property="og:description" content="Quickstart, API reference, architecture, and how the ZK layer actually works." />
+<meta property="og:type" content="website" />
+<meta property="og:image" content="logo.png" />
+<link rel="icon" href="logo.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,460..560,30..100&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<!-- ===================== NAV ===================== -->
+<header class="nav" id="top">
+  <div class="nav-inner">
+    <a class="brand" href="index.html" aria-label="Trexure home">
+      <span class="brand-mark"><img src="logo.png" alt="" /></span>
+      <span class="brand-name">Trexure<span class="dot">.</span></span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="index.html#features">Features</a>
+      <a href="index.html#how">How it works</a>
+      <a href="docs.html" aria-current="page">Docs</a>
+      <a href="index.html#contact">Contact</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn-ghost" href="index.html#contact">Talk to us</a>
+      <a class="btn btn-primary" href="https://app.trexure.xyz">Open app <span class="arr">→</span></a>
+      <button class="nav-toggle" aria-label="Toggle menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ===================== DOCS ===================== -->
+<section class="legal">
+  <div class="wrap">
+    <div class="legal-hero">
+      <span class="eyebrow">Documentation</span>
+      <h1 style="margin-top:16px">How Trexure works</h1>
+      <p class="lead" style="margin-top:16px;max-width:62ch">
+        Trexure shields a Stellar payment on-chain, reconciles it against the off-chain
+        fiat leg, and emits one accounting-ready receipt. This page covers the API you'd
+        integrate against, the architecture behind it, and — plainly — which parts are
+        real cryptography and which are still simulated.
+      </p>
+      <div class="meta">
+        <span>Stellar testnet</span>
+        <span>·</span>
+        <span><a href="#honesty">What's real vs. simulated →</a></span>
+      </div>
+    </div>
+
+    <div class="legal-body">
+      <aside class="toc" aria-label="Contents">
+        <h5>Contents</h5>
+        <a href="#quickstart">1. Quickstart</a>
+        <a href="#api">2. API reference</a>
+        <a href="#webhooks">3. Webhooks</a>
+        <a href="#receipt">4. Receipt schema</a>
+        <a href="#architecture">5. Architecture</a>
+        <a href="#zk">6. The ZK layer</a>
+        <a href="#rails">7. Payment rails</a>
+        <a href="#selfhost">8. Running it yourself</a>
+        <a href="#honesty">9. What's real vs. simulated</a>
+      </aside>
+
+      <div class="prose">
+
+        <h2 id="quickstart"><span class="n">01</span>Quickstart</h2>
+        <p>
+          Three calls take you from nothing to a reconciled receipt. Everything below runs
+          against the live app on Stellar <strong>testnet</strong> — no real funds move.
+        </p>
+
+        <p><strong>1. Get an API key.</strong> Keys are tenant-scoped. Mint one from the app's
+        <em>API keys</em> settings; it's shown <strong>once</strong>. Treat it like a password —
+        send it as <code>Authorization: Bearer &lt;key&gt;</code>, server-to-server only, never in a
+        browser bundle.</p>
+
+        <p><strong>2. Create a payment.</strong></p>
+<pre><code>curl -sS -X POST https://app.trexure.xyz/api/payments \
+  -H "Authorization: Bearer $TREXURE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{
+    "recipientRef": "Acme Inc — invoice #42",
+    "amount": "1500.00",
+    "sourceAsset": "USDC",
+    "targetCurrency": "PHP",
+    "anchorId": "anchor_1"
+  }'</code></pre>
+        <p>Returns <code>201</code> with <code>{ "id": "…", "status": "PENDING" }</code>. The
+        <code>Idempotency-Key</code> header dedupes retries.</p>
+
+        <p><strong>3. Fetch the receipt.</strong></p>
+<pre><code>curl -sS https://app.trexure.xyz/api/payments/&lt;PAYMENT_ID&gt;/receipt \
+  -H "Authorization: Bearer $TREXURE_API_KEY"</code></pre>
+        <p>A <code>200</code> returns the same receipt document the app renders — corridor,
+        amounts, FX, fees, on-chain and fiat legs, and privacy flags.</p>
+
+        <h2 id="api"><span class="n">02</span>API reference</h2>
+        <p>
+          Every endpoint is <strong>tenant-scoped</strong>: a key only ever sees its own tenant's
+          payments. Programmatic calls are rate-limited per tenant, and a <code>429</code>
+          carries a <code>Retry-After</code> header you should honor.
+        </p>
+        <ul>
+          <li><strong><code>POST /api/payments</code></strong> — create a payment. Accepts
+            <code>recipientRef</code>, <code>amount</code>, <code>sourceAsset</code>,
+            <code>targetCurrency</code>, <code>anchorId</code>. Optional
+            <code>Idempotency-Key</code>.</li>
+          <li><strong><code>GET /api/payments</code></strong> — list payments. Supports
+            <code>status</code>, <code>corridor</code>, <code>cursor</code>, <code>limit</code>.</li>
+          <li><strong><code>GET /api/payments/{id}/receipt</code></strong> — fetch the reconciled
+            receipt for one payment.</li>
+          <li><strong><code>POST /api/webhooks/endpoints</code></strong> — register a settlement
+            webhook. <code>GET</code> to list, <code>DELETE /{id}</code> to remove.</li>
+        </ul>
+        <p>Response codes on the receipt endpoint:</p>
+        <ul>
+          <li><strong><code>200</code></strong> — receipt returned.</li>
+          <li><strong><code>401</code></strong> — missing or invalid API key.</li>
+          <li><strong><code>404</code></strong> — no receipt for that payment, <em>or</em> it belongs
+            to another tenant. The two are deliberately indistinguishable.</li>
+          <li><strong><code>429</code></strong> — rate limit exceeded; back off per
+            <code>Retry-After</code>.</li>
+        </ul>
+        <p class="callout">
+          <strong>Machine-readable spec.</strong> An OpenAPI 3 document covering these endpoints
+          ships with the codebase (<code>docs/api/openapi.yaml</code>). A hosted, browsable
+          version of it — and an npm-published SDK — are still to come; today the TypeScript
+          client lives in the repository rather than on the registry.
+        </p>
+
+        <h2 id="webhooks"><span class="n">03</span>Webhooks</h2>
+        <p>
+          Rather than polling, register an HTTPS endpoint and Trexure will POST a signed
+          <code>payment.settled</code> event when a payment settles. The secret is returned
+          <strong>once</strong> at registration.
+        </p>
+<pre><code>{
+  "id": "evt_pay_123",
+  "type": "payment.settled",
+  "created": "2026-07-20T00:00:00.000Z",
+  "data": {
+    "paymentId": "pay_123",
+    "status": "SETTLED",
+    "receiptUrl": "https://app.trexure.xyz/api/payments/pay_123/receipt"
+  }
+}</code></pre>
+        <p>
+          Every delivery carries an <code>X-Trexure-Signature</code> header — a hex
+          <strong>HMAC-SHA256 of the raw request body</strong> under your endpoint secret.
+          Verify it with a constant-time compare before trusting the event:
+        </p>
+<pre><code>import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verify(rawBody: string, signature: string, secret: string): boolean {
+  const expected = createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
+  const a = Buffer.from(expected), b = Buffer.from(signature);
+  return a.length === b.length &amp;&amp; timingSafeEqual(a, b);
+}</code></pre>
+        <p>
+          Delivery is <strong>at-least-once</strong> with retry and backoff, so dedupe on
+          <code>id</code>. A dead partner endpoint never affects reconciliation — delivery
+          failures are isolated from the settlement path by design.
+        </p>
+
+        <h2 id="receipt"><span class="n">04</span>Receipt schema</h2>
+        <p>
+          The receipt is the point of the product: one document an accountant can read and an
+          auditor can verify, without either of them needing a block explorer.
+        </p>
+<pre><code>{
+  "id": "rcpt_demo_fiat_settled_1",
+  "paymentId": "pay_123",
+  "status": "settled",
+  "corridor": { "from": "USD", "to": "PHP" },
+  "amounts": {
+    "source":      { "currency": "USDC", "value": "1500.00" },
+    "destination": { "currency": "PHP",  "value": "84000.00" }
+  },
+  "onchain": { "txHash": "abc…", "ledger": 3500123, "asset": "USDC" },
+  "fiat":    { "provider": "mock-anchor", "bankRef": "BDO-DEMO-1500" },
+  "privacy": { "shielded": true, "viewKeyDisclosed": false }
+}</code></pre>
+        <ul>
+          <li><strong><code>onchain</code></strong> — the Stellar leg: real transaction hash and
+            ledger sequence, verifiable on any explorer.</li>
+          <li><strong><code>fiat</code></strong> — the off-chain leg, named by provider so you can
+            always tell a simulated payout from a real one.</li>
+          <li><strong><code>privacy</code></strong> — whether the payment was shielded, and whether
+            a view key has been disclosed to an auditor.</li>
+        </ul>
+
+        <h2 id="architecture"><span class="n">05</span>Architecture</h2>
+        <p>
+          Two services over shared data, with the chain on one side and the banking rail on the
+          other. Nothing exotic: the interesting part is that the reconciliation engine never
+          needs to see plaintext payment details.
+        </p>
+        <p>
+          <img src="architecture-diagram.svg" alt="Trexure architecture: a Next.js web service and a BullMQ worker over PostgreSQL, Redis and S3-compatible storage, talking to Soroban RPC and Horizon on one side and an anchor on the other." style="border:1px solid var(--line);border-radius:var(--r);background:#fff" />
+        </p>
+        <ul>
+          <li><strong>Web service (Next.js 16, App Router)</strong> — RSC UI, route handlers under
+            <code>/api/**</code>, and a middleware layer enforcing the session gate plus a strict
+            nonce-based CSP and HSTS.</li>
+          <li><strong>Worker service (BullMQ)</strong> — a <code>watch-onchain</code> job that
+            confirms commitments against Soroban events, and a <code>reconcile</code> job that
+            matches the on-chain and fiat legs.</li>
+          <li><strong>Data</strong> — PostgreSQL 17 via Prisma 7 (with a query extension that
+            forces a tenant scope on every tenant-owned read and write), Redis for queues, rate
+            limits and idempotency, and S3-compatible object storage for receipt PDFs.</li>
+          <li><strong>Chain</strong> — Soroban RPC and Horizon on Stellar testnet.</li>
+        </ul>
+
+        <h2 id="zk"><span class="n">06</span>The ZK layer</h2>
+        <p>
+          Trexure proves a payment's integrity with a <strong>Groth16</strong> zero-knowledge proof
+          verified <strong>on-chain</strong>, using Soroban's native BLS12-381 host functions
+          (<code>env.crypto().bls12_381()</code>) rather than any application code we could fake.
+        </p>
+        <p>The contract's <code>verify</code> entrypoint:</p>
+        <ul>
+          <li><strong>Recomputes the public-input commitment</strong>
+            <code>vk_x = IC[0] + Σ pubᵢ · IC[i+1]</code> with a G1 multi-scalar-multiply
+            (<code>g1_msm</code>) followed by <code>g1_add</code>. Public signals are 32-byte
+            big-endian scalars, each below the BLS12-381 scalar-field order.</li>
+          <li><strong>Runs one multi-pairing check</strong> —
+            <code>e(−A, B) · e(alpha, beta) · e(vk_x, gamma) · e(C, delta) == 1</code> — over four
+            G1/G2 pairs. The caller pre-negates <code>A</code> so verification collapses into a
+            single <code>pairing_check</code>, the cheapest way to spend Soroban's pairing budget.</li>
+          <li><strong>Returns true only if</strong> the product of pairings is the identity. Tamper
+            with any public signal and <code>vk_x</code> changes, so the check fails.</li>
+        </ul>
+        <p>
+          A second entrypoint, <code>shielded_transfer</code>, records a payment's commitment
+          on-chain as a contract event (<code>topics = (intentId,)</code>,
+          <code>data = commitment</code>) that the <code>watch-onchain</code> worker confirms
+          against.
+        </p>
+        <p class="callout">
+          <strong>Honest scope.</strong> The circuit is deliberately minimal — knowledge-of-opening
+          of a commitment. What's real is the <em>cryptographic machinery</em>: a genuine Groth16
+          proof, a genuine on-chain pairing verification, and a tampered statement that gets
+          rejected. <code>shielded_transfer</code> is a <em>commitment recorder</em>: it anchors the
+          intent and commitment on-chain but does not itself move tokens. A richer privacy-pool
+          circuit swaps in behind the same prove/verify interface.
+        </p>
+
+        <h2 id="rails"><span class="n">07</span>Payment rails</h2>
+        <p>Two rails, with genuinely different privacy and reconciliation models:</p>
+        <ul>
+          <li><strong>Rail A — private on-chain transfer.</strong> Real XLM moves through a Soroban
+            <code>ShieldedPool</code> to any recipient wallet, with the sender↔recipient link hidden
+            in zero knowledge. There is no fiat leg to match: the withdrawal transaction
+            <em>is</em> the settlement.</li>
+          <li><strong>Rail B — private fiat payout.</strong> Value leaves the pool into custody and
+            an anchor pays a bank account. The on-chain and fiat legs then reconcile by a shared
+            intent ID into a settled payment and a receipt.</li>
+        </ul>
+        <p>
+          Recipients don't need an account. A payout email carries a signed, single-payment claim
+          link; opening it is enough to cash out to a Stellar wallet (Freighter, LOBSTR, xBull and
+          other SEP-43 wallets) or to a Philippine bank account.
+        </p>
+        <p class="callout">
+          <strong>Enabled per environment.</strong> Both rails above — the shielded pool and the
+          link-only recipient claim — are real, tested code, but they ship behind a feature flag
+          that is <strong>off by default</strong>. They may not be exercisable on a given
+          deployment. <a href="index.html#contact">Ask us</a> for a walkthrough on an environment
+          where the rail is switched on.
+        </p>
+
+        <h2 id="selfhost"><span class="n">08</span>Running it yourself</h2>
+        <p>
+          Trexure runs locally on a standard stack: Node 22 with pnpm, PostgreSQL 17, Redis 7 and
+          MinIO via Docker Compose, then Prisma migrations, a seed, and the web and worker
+          processes. The test suite runs offline against the local database; the ZK tooling
+          (circom, snarkjs, the Stellar CLI and a Rust <code>wasm32v1-none</code> target) is only
+          needed if you want to rebuild the verifier.
+        </p>
+        <p class="callout">
+          <strong>The source isn't public yet.</strong> The repository is currently private, so
+          there is no public clone URL or published license to link here. If you're evaluating
+          Trexure and want access to the code or the full setup guide,
+          <a href="index.html#contact">get in touch</a> and we'll arrange it.
+        </p>
+
+        <h2 id="honesty"><span class="n">09</span>What's real vs. simulated</h2>
+        <p>
+          Trexure is a working system with clearly-labelled seams, and we'd rather tell you where
+          they are than have you find them. The rule we build to is: <strong>mock the provider,
+          never the verification.</strong>
+        </p>
+        <ul>
+          <li><strong>Real.</strong> The Groth16 proof and its on-chain BLS12-381 pairing check.
+            The Stellar transactions, hashes and ledger sequences on the on-chain leg. The
+            shielded pool withdrawal and its nullifier-based double-spend protection. The
+            reconciliation engine, the receipt, and every signature on every webhook.</li>
+          <li><strong>Simulated, on purpose.</strong> The fiat off-ramp is a mock anchor that fires
+            a genuinely signed webhook at the real reconciliation endpoint — so everything
+            downstream of the provider is production code. FX rates come from a fixed demo table
+            rather than a live quote API. The treasury-yield swap leg is simulated rather than
+            routed through a real DEX.</li>
+          <li><strong>Testnet only.</strong> No real funds move anywhere in the system today.</li>
+        </ul>
+        <p>
+          Each of those seams sits behind an interface built to be swapped — a real anchor over
+          SEP-24/31, a real DEX path payment — without changing the engine around it.
+        </p>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== FOOTER ===================== -->
+<footer class="footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <a class="brand" href="index.html" aria-label="Trexure home">
+          <span class="brand-mark"><img src="logo.png" alt="" /></span>
+          <span class="brand-name">Trexure<span class="dot">.</span></span>
+        </a>
+        <p class="footer-tag">A unified, privacy-preserving treasury API for Stellar. Shielded on-chain, reconciled with fiat, delivered as a clean receipt.</p>
+      </div>
+      <div class="footer-col">
+        <h4>Product</h4>
+        <a href="https://app.trexure.xyz">Open the app</a>
+        <a href="index.html#features">Features</a>
+        <a href="index.html#how">How it works</a>
+      </div>
+      <div class="footer-col">
+        <h4>Developers</h4>
+        <a href="docs.html#quickstart">Quickstart</a>
+        <a href="docs.html#api">API reference</a>
+        <a href="docs.html#webhooks">Webhooks</a>
+        <a href="docs.html#architecture">Architecture</a>
+        <a href="docs.html#zk">The ZK layer</a>
+        <a href="docs.html#honesty">What's real vs. simulated</a>
+      </div>
+      <div class="footer-col">
+        <h4>Legal</h4>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms of Use</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© <span id="yr">2026</span> Trexure. A product of <a href="https://artisam.xyz">Artisam Labs</a>.</span>
+      <span>
+        <a href="https://app.trexure.xyz">app.trexure.xyz</a><span class="sep">·</span>
+        <a href="mailto:hello@artisam.xyz">hello@artisam.xyz</a><span class="sep">·</span>
+        <a href="privacy.html">Privacy</a><span class="sep">·</span>
+        <a href="terms.html">Terms</a>
+      </span>
+    </div>
+  </div>
+</footer>
+
+<script>document.getElementById("yr").textContent = new Date().getFullYear();</script>
+<script src="app.js"></script>
+</body>
+</html>
