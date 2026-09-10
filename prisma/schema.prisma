@@ -106,42 +106,42 @@ enum YieldStatus {
 }
 
 model Tenant {
-  id             String         @id @default(cuid())
-  name           String
-  users          User[]
-  payments       Payment[]
-  paymentBatches PaymentBatch[]
-  viewKey        ViewKey?
-  apiKeys        ApiKey[]
-  anchors        AnchorConfig[]
-  yieldConfig    YieldConfig?
-  yieldPositions YieldPosition[]
+  id               String            @id @default(cuid())
+  name             String
+  users            User[]
+  payments         Payment[]
+  paymentBatches   PaymentBatch[]
+  viewKey          ViewKey?
+  apiKeys          ApiKey[]
+  anchors          AnchorConfig[]
+  yieldConfig      YieldConfig?
+  yieldPositions   YieldPosition[]
   webhookEndpoints WebhookEndpoint[]
-  invitations    Invitation[]
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  invitations      Invitation[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 }
 
 model User {
-  id             String         @id @default(cuid())
-  tenantId       String
-  tenant         Tenant         @relation(fields: [tenantId], references: [id])
-  username       String         @unique
-  passwordHash   String // argon2id; NEVER plaintext
-  role           Role           @default(VIEWER)
+  id              String         @id @default(cuid())
+  tenantId        String
+  tenant          Tenant         @relation(fields: [tenantId], references: [id])
+  username        String         @unique
+  passwordHash    String // argon2id; NEVER plaintext
+  role            Role           @default(VIEWER)
   // Platform-operator boundary (#143 C1). `role` is a TENANT role — every
   // self-signup becomes ADMIN of its own workspace. Cross-tenant operator
   // surfaces (the /admin console) require this flag, which self-signup never
   // grants; only the seeded HQ operator (or another platform admin) has it.
-  isPlatformAdmin Boolean       @default(false)
+  isPlatformAdmin Boolean        @default(false)
   // Deactivated members keep their row (audit trail intact) but can no longer
   // hold a session — getSessionUser() rejects them and login refuses (#227).
-  deactivatedAt  DateTime?
-  sessions       Session[]
-  createdBatches PaymentBatch[]
-  sentInvitations Invitation[]  @relation("InvitationInvitedBy")
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  deactivatedAt   DateTime?
+  sessions        Session[]
+  createdBatches  PaymentBatch[]
+  sentInvitations Invitation[]   @relation("InvitationInvitedBy")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   @@index([tenantId])
 }
@@ -215,31 +215,31 @@ model ViewKey {
 }
 
 model Payment {
-  id                String        @id @default(cuid())
+  id                String          @id @default(cuid())
   tenantId          String
-  tenant            Tenant        @relation(fields: [tenantId], references: [id])
-  intentId          String        @unique // reconciliation join key (in memo + fiat ref)
-  status            PaymentStatus @default(DRAFT)
+  tenant            Tenant          @relation(fields: [tenantId], references: [id])
+  intentId          String          @unique // reconciliation join key (in memo + fiat ref)
+  status            PaymentStatus   @default(DRAFT)
   sourceAsset       String
-  sourceAmount      Decimal       @db.Decimal(38, 8)
+  sourceAmount      Decimal         @db.Decimal(38, 8)
   targetCurrency    String
-  targetAmount      Decimal?      @db.Decimal(38, 8)
+  targetAmount      Decimal?        @db.Decimal(38, 8)
   corridorFrom      String
   corridorTo        String
   recipientRef      String // opaque; PII minimized
-  shielded          Boolean       @default(true)
+  shielded          Boolean         @default(true)
   encryptedPayload  Bytes? // ZK-shielded payload blob
   payloadNonce      Bytes?
   proofHash         String?
   // --- Batch pool payout (P1 schema; wired in P2/P4/P5). All optional so
   // existing fiat/reconcile payments are untouched. ---
   batchId           String?
-  batch             PaymentBatch? @relation(fields: [batchId], references: [id])
+  batch             PaymentBatch?   @relation(fields: [batchId], references: [id])
   payoutMethod      PayoutMethod?
   poolCommitment    String? // public note commitment (deposit)
   poolNullifierHash String? // public nullifier hash (withdraw)
   receiverId        String?
-  receiver          Receiver?     @relation(fields: [receiverId], references: [id])
+  receiver          Receiver?       @relation(fields: [receiverId], references: [id])
   // Claimable note re-shown to the payer, encrypted under the tenant view key
   // (never a plaintext bearer note). Nonce paired per-record.
   encryptedNote     Bytes?
@@ -252,8 +252,8 @@ model Payment {
   // Treasury Float Yield (#161 P1). Optional per-payment yield position;
   // populated only when the tenant has yield enabled and an intent sweeps.
   yieldPosition     YieldPosition?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
@@ -478,12 +478,61 @@ model Employee {
   receiverId String? // links to the claim/wallet/bank persona when one exists
   receiver   Receiver?             @relation(fields: [receiverId], references: [id])
   packages   CompensationPackage[]
+  login      EmployeeUser? // the employee-portal identity (#233), when invited
   createdAt  DateTime              @default(now())
   updatedAt  DateTime              @updatedAt
 
   @@unique([tenantId, email])
   @@index([tenantId])
   @@index([roleId])
+}
+
+// --- Employee portal auth (#233) -------------------------------------------
+// The THIRD persona. `User` is the employer's staff, `Receiver` is a global
+// payout identity shared across tenants, and this is an employee's login to
+// their own records inside ONE tenant. Kept a separate model rather than a role
+// on `User` because the blast radius is different: a `User` reads the whole
+// workspace, an `EmployeeUser` reads exactly one employee's rows.
+model EmployeeUser {
+  id         String   @id @default(cuid())
+  tenantId   String
+  employeeId String   @unique
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  // Denormalized from `Employee.email` so login can look up without a join, and
+  // so changing the HR record's email does not silently move the login.
+  email        String
+  // Null until activation: an invited employee has no password yet, and a null
+  // hash must never verify.
+  passwordHash String?
+
+  // Activation / password-set token. sha256 of the emailed token, never the
+  // token itself; single-use (cleared on use) and expiring.
+  activationTokenHash String?   @unique
+  activationExpiresAt DateTime?
+  activatedAt         DateTime?
+
+  sessions  EmployeeSession[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+}
+
+model EmployeeSession {
+  id             String       @id @default(cuid())
+  tenantId       String
+  employeeUserId String
+  employeeUser   EmployeeUser @relation(fields: [employeeUserId], references: [id], onDelete: Cascade)
+  tokenHash      String       @unique // sha256; the raw token lives only in the cookie
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  ip             String?
+  userAgent      String?
+
+  @@index([employeeUserId])
+  @@index([tenantId])
 }
 
 // Effective-dated compensation package. A new version supersedes the prior one
@@ -505,22 +554,22 @@ model CompensationPackage {
 }
 
 model PackageItem {
-  id            String              @id @default(cuid())
-  tenantId      String
-  packageId     String
-  package       CompensationPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  type          PackageItemType
-  label         String // description; for non-monetary, the described unit/benefit
-  amount        Decimal?            @db.Decimal(38, 8) // monetary items
-  currency      String? // monetary items
-  notionalValue Decimal?            @db.Decimal(38, 8) // non-monetary notional cash value
-  cadence       PayCadence          @default(MONTHLY)
-  convertible   Boolean             @default(false) // feeds non-monetary → cash conversion (#135)
+  id             String              @id @default(cuid())
+  tenantId       String
+  packageId      String
+  package        CompensationPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  type           PackageItemType
+  label          String // description; for non-monetary, the described unit/benefit
+  amount         Decimal?            @db.Decimal(38, 8) // monetary items
+  currency       String? // monetary items
+  notionalValue  Decimal?            @db.Decimal(38, 8) // non-monetary notional cash value
+  cadence        PayCadence          @default(MONTHLY)
+  convertible    Boolean             @default(false) // feeds non-monetary → cash conversion (#135)
   // Cumulative notional value already converted to cash (#135). Remaining
   // convertible balance = notionalValue - convertedValue.
-  convertedValue Decimal            @default(0) @db.Decimal(38, 8)
-  conversions   PackageConversion[]
-  createdAt     DateTime            @default(now())
+  convertedValue Decimal             @default(0) @db.Decimal(38, 8)
+  conversions    PackageConversion[]
+  createdAt      DateTime            @default(now())
 
   @@index([tenantId])
   @@index([packageId])
@@ -535,13 +584,13 @@ model PackageItem {
 // notional paid out (a haircut < 100 keeps some value back); `feePercent` is
 // deducted from the gross cash value.
 model ConversionPolicy {
-  id             String   @id @default(cuid())
-  tenantId       String   @unique
-  ratePercent    Decimal  @default(100) @db.Decimal(5, 2)
-  feePercent     Decimal  @default(0) @db.Decimal(5, 2)
+  id               String   @id @default(cuid())
+  tenantId         String   @unique
+  ratePercent      Decimal  @default(100) @db.Decimal(5, 2)
+  feePercent       Decimal  @default(0) @db.Decimal(5, 2)
   perConversionCap Decimal? @db.Decimal(38, 8)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 }
 
 model PackageConversion {
@@ -790,11 +839,11 @@ enum RuleShape {
 }
 
 model StatutoryRuleSet {
-  id           String        @id @default(cuid())
-  jurisdiction String // "PH" — multi-country ready from day one
-  kind         StatutoryKind
-  shape        RuleShape
-  version      String // "PH-SSS-2025-01"
+  id            String        @id @default(cuid())
+  jurisdiction  String // "PH" — multi-country ready from day one
+  kind          StatutoryKind
+  shape         RuleShape
+  version       String // "PH-SSS-2025-01"
   effectiveFrom DateTime
   effectiveTo   DateTime? // null = still current
 

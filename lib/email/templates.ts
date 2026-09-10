@@ -100,3 +100,47 @@ export function buildInvitationEmail(args: {
 
   return { to, subject, html, text };
 }
+
+/**
+ * Employee-portal activation email (#233). Carries the activation token in one
+ * CTA and nothing else — no pay figures, no package detail. The portal is where
+ * that lives, behind the password this link is used to set.
+ */
+export function buildEmployeeActivationEmail(args: {
+  to: string;
+  employerName: string;
+  employeeName: string;
+  activationUrl: string;
+}): EmailMessage {
+  const { to, employerName, employeeName, activationUrl } = args;
+  const employer = employerName || "Your employer";
+  const subject = `${employer} invited you to your Trexure pay portal`;
+
+  const text = [
+    `Hi ${employeeName},`,
+    ``,
+    `${employer} set up your pay portal on Trexure, where you can see your own`,
+    `payslips and pay history.`,
+    ``,
+    `Set your password here:`,
+    activationUrl,
+    ``,
+    `This link is private — don't forward it. It expires in 7 days and works once.`,
+    ``,
+    `— Trexure`,
+  ].join("\n");
+
+  const html = [
+    `<div style="font-family:system-ui,sans-serif;max-width:480px;margin:0 auto;color:#111">`,
+    `<h2 style="margin:0 0 4px">Trexure</h2>`,
+    `<p style="color:#555;margin:0 0 20px">Your pay portal is ready</p>`,
+    `<p>Hi ${escapeHtml(employeeName)}, <strong>${escapeHtml(employer)}</strong> set up your pay portal, where you can see your own payslips and pay history.</p>`,
+    `<p style="margin:24px 0">`,
+    `<a href="${escapeHtml(activationUrl)}" style="background:#4f46e5;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;display:inline-block;font-weight:700">Set your password</a>`,
+    `</p>`,
+    `<p style="color:#555;font-size:14px">This link is private (don't forward it), expires in 7 days, and can be used once.</p>`,
+    `</div>`,
+  ].join("");
+
+  return { to, subject, html, text };
+}

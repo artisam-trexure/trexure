@@ -4,15 +4,17 @@ import { middleware } from "@/middleware";
 
 const COOKIE = "__Host-trexure_session";
 const RECEIVER_COOKIE = "__Host-trexure_receiver_session";
+const EMPLOYEE_COOKIE = "__Host-trexure_employee_session";
 
 function req(
   path: string,
-  opts: { cookie?: boolean; receiverCookie?: boolean } = {},
+  opts: { cookie?: boolean; receiverCookie?: boolean; employeeCookie?: boolean } = {},
 ): NextRequest {
   const headers = new Headers();
   const jar: string[] = [];
   if (opts.cookie) jar.push(`${COOKIE}=sometoken`);
   if (opts.receiverCookie) jar.push(`${RECEIVER_COOKIE}=sometoken`);
+  if (opts.employeeCookie) jar.push(`${EMPLOYEE_COOKIE}=sometoken`);
   if (jar.length) headers.set("cookie", jar.join("; "));
   return new NextRequest(new URL(`http://localhost:3000${path}`), { headers });
 }
@@ -107,4 +109,57 @@ describe("middleware", () => {
     // Not gated by the tenant session in middleware; handler does requireReceiver.
     expect(middleware(req("/api/claim")).status).toBe(200);
   });
+
+  // --- Employee pay-portal area isolation (#233) ---
+  // Three personas, three cookies. Each area checks its own and no other, so
+  // there is no request where the wrong persona is "close enough".
+
+  it("lets the employee login page through without any session", () => {
+    expect(middleware(req("/portal/login")).status).toBe(200);
+  });
+
+  it("lets /portal/activate through — the ?t= token IS the credential", () => {
+    expect(middleware(req("/portal/activate?t=sometoken")).status).toBe(200);
+  });
+
+  it("redirects an unauthenticated portal page to /portal/login with next", () => {
+    const res = middleware(req("/portal"));
+    expect(res.status).toBe(307);
+    const loc = new URL(res.headers.get("location")!);
+    expect(loc.pathname).toBe("/portal/login");
+    expect(loc.searchParams.get("next")).toBe("/portal");
+  });
+
+  it("lets an employee-session request reach the portal", () => {
+    expect(middleware(req("/portal", { employeeCookie: true })).status).toBe(200);
+  });
+
+  it("does NOT accept a tenant session for the employee portal (isolation)", () => {
+    const res = middleware(req("/portal", { cookie: true }));
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/portal/login");
+  });
+
+  it("does NOT accept a receiver session for the employee portal (isolation)", () => {
+    const res = middleware(req("/portal", { receiverCookie: true }));
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/portal/login");
+  });
+
+  it("does NOT accept an employee session for the tenant app (isolation)", () => {
+    const res = middleware(req("/payments", { employeeCookie: true }));
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+  });
+
+  it("does NOT accept an employee session for the receiver area (isolation)", () => {
+    const res = middleware(req("/claim", { employeeCookie: true }));
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/claim/login");
+  });
+
+  it("lets /api/employee/login reach its handler unauthenticated", () => {
+    expect(middleware(req("/api/employee/login")).status).toBe(200);
+  });
+
 });

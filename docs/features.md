@@ -5,6 +5,69 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Employee auth: tenant-scoped employee session — #233
+
+The third persona. `User` is the employer's staff, `Receiver` is a **global**
+payout identity shared across tenants, and `EmployeeUser` is an employee's login
+to **their own records inside one tenant**. A separate model rather than a role
+on `User` because the blast radius is different: a `User` reads the whole
+workspace, an `EmployeeUser` reads exactly one employee's rows.
+
+- **Three personas, three `__Host-` cookies.** Each area checks its own cookie
+  and no other, so there is no request where the wrong persona is "close
+  enough". `middleware.test.ts` now asserts all six directions: a tenant session
+  and a receiver session are both refused at `/portal`, and an employee session
+  is refused at both `/payments` and `/claim`.
+- **The identity IS the session.** Every portal read takes the whole session
+  (`{ employeeId, tenantId }`) and filters on both. There is no id in the URL to
+  tamper with. `forTenant` alone would not be enough here — a colleague in the
+  same workspace passes a tenant filter — so the employee scope is applied
+  explicitly, in one module. Tested with a forged session pairing one tenant with
+  another's employee: it resolves to nothing.
+- **Activation is the claim-link shape** (#81, #227): the emailed token is the
+  credential, only its sha256 is stored, it expires in 7 days, and it works once
+  — the token hash is part of the `WHERE` of the update that sets the password,
+  so two concurrent submissions cannot both win. Unknown, expired and
+  already-used return the same message; a test asserts the two details are
+  byte-identical, because distinguishing them tells a guesser which guesses were
+  close.
+- **Login gives nothing away.** Throttled per IP and per account, an argon2
+  verify against a dummy hash when the email is unknown so the timing does not
+  answer either, and one 401 for unknown email, wrong password, never-activated
+  and terminated alike. The check lives in `verifyEmployeeCredentials` and is
+  shared by the API route and the server action — two copies of an auth check is
+  two chances for one to drift into being lenient.
+- **The same email can exist in two workspaces**, with two separate passwords.
+  Whichever hash verifies decides which account is signed in; there is a test for
+  that, because a naive `findUnique` on email would have signed the wrong one in.
+- **Only TERMINATED loses portal access**, decided identically in all three
+  places that touch it (`setEmploymentStatus`, `getEmployeeSession`,
+  `verifyEmployeeCredentials`). Someone ON_LEAVE is still employed and still
+  wants their payslips — parental leave is not a reason to be locked out of your
+  own pay records. Revoking sessions for a status the readers still let log in
+  would be a logout that a page refresh undoes: it looks like access ended and
+  behaves like it did not.
+- **Termination is immediate.** `setEmploymentStatus` revokes every session in
+  the same call, and the session reader re-checks employment on every request.
+  The two are not redundant: the check is what makes the guarantee true, the
+  revocation is what makes it immediate.
+- **A termination at one workspace does not block another that still employs
+  them.** The candidate loop skips a terminated match rather than ending on it —
+  otherwise someone employed by two tenants with the same password, terminated at
+  one, would be locked out of the other depending on row order, and told only
+  "invalid email or password".
+- **No password or token is ever logged** — asserted by a test that spies on the
+  logger through a full invite → activate cycle.
+
+`/portal` shows the employee's own compensation and advances today; payslips are
+what it is ultimately for and land with #231, into the slot already there.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `next build` clean; 919 tests
+green — 18 in `lib/employee/auth.test.ts` (against real Postgres) and 9 new
+persona-isolation cases in `middleware.test.ts`.
+
+---
+
 ## Nav / IA restructure: People & Payroll first — #234
 
 The nav opened with Payments, Private Transfer and Treasury Yield, so an HR or

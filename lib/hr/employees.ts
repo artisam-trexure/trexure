@@ -5,6 +5,8 @@ import { z } from "zod";
 import { forTenant } from "../db";
 import { Prisma } from "../generated/prisma/client";
 import { AppError } from "../http/problem";
+import { revokeEmployeeSessions } from "../employee/session";
+import type { EmploymentStatus } from "../generated/prisma/client";
 
 /**
  * Employee onboarding / HR (#133). The durable model of who an employee is, what
@@ -299,4 +301,35 @@ export async function setPackage(
     }),
   ]);
   return (await getEmployee(tenantId, employeeId))!;
+}
+
+/**
+ * Change an employee's employment status (#233).
+ *
+ * **Only TERMINATED loses portal access.** Someone ON_LEAVE is still employed
+ * and still wants to see their payslips; parental leave is not a reason to be
+ * locked out of your own pay records. The three places that decide this —
+ * here, `getEmployeeSession` and `verifyEmployeeCredentials` — all say
+ * TERMINATED, deliberately and identically. If that ever needs to widen, it
+ * widens in all three: revoking sessions for a status the readers still let
+ * log in is a logout that a page refresh undoes.
+ *
+ * TERMINATED revokes in this call AND is re-checked by the session reader on
+ * every request. The two are not redundant: the check is what makes the
+ * guarantee true, and this is what makes it immediate rather than "on their
+ * next request, if the reader is asked".
+ */
+export async function setEmploymentStatus(
+  tenantId: string,
+  employeeId: string,
+  status: EmploymentStatus,
+): Promise<{ status: EmploymentStatus; sessionsRevoked: number }> {
+  const { count } = await forTenant(tenantId).employee.updateMany({
+    where: { id: employeeId },
+    data: { status },
+  });
+  if (count === 0) throw new AppError(404, "Not found", "Employee not found.");
+
+  const sessionsRevoked = status === "TERMINATED" ? await revokeEmployeeSessions(employeeId) : 0;
+  return { status, sessionsRevoked };
 }

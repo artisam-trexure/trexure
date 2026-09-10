@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { RECEIVER_SESSION_COOKIE_NAME } from "@/lib/receiver/cookie";
+import { EMPLOYEE_SESSION_COOKIE_NAME } from "@/lib/employee/cookie";
 
 // Public = no session required. Webhooks are HMAC-authed in their handlers.
 // `/invite` and its accept endpoint are public because the `?t=` token IS the
@@ -45,6 +46,27 @@ function isReceiverArea(pathname: string): boolean {
   );
 }
 
+// Employee pay portal (#233) — the THIRD persona area, gated by the EMPLOYEE
+// session and by nothing else. A tenant `User` session opens the workspace, a
+// `Receiver` session opens /claim, and neither opens /portal: each area checks
+// its own cookie and no other, so there is no path where the wrong persona is
+// "close enough". `/api/employee/*` enforces its own auth in the handlers
+// (login and activate are unauthenticated by definition), so middleware lets
+// those through to be answered properly rather than redirected.
+// `/portal/activate` is public because the `?t=` token IS the credential — an
+// employee setting their first password has no session yet, exactly like
+// `/invite` and `/claim/access`.
+const EMPLOYEE_PUBLIC_EXACT = new Set(["/portal/login", "/portal/activate"]);
+
+function isEmployeeArea(pathname: string): boolean {
+  return (
+    pathname === "/portal" ||
+    pathname.startsWith("/portal/") ||
+    pathname === "/api/employee" ||
+    pathname.startsWith("/api/employee/")
+  );
+}
+
 function makeNonce(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
@@ -82,8 +104,27 @@ export function middleware(req: NextRequest): NextResponse {
   const cookieName = process.env.SESSION_COOKIE_NAME || "__Host-trexure_session";
   const hasSession = Boolean(req.cookies.get(cookieName)?.value);
   const hasReceiverSession = Boolean(req.cookies.get(RECEIVER_SESSION_COOKIE_NAME)?.value);
+  const hasEmployeeSession = Boolean(req.cookies.get(EMPLOYEE_SESSION_COOKIE_NAME)?.value);
 
   let res: NextResponse;
+
+  if (isEmployeeArea(pathname)) {
+    const needsEmployee = !pathname.startsWith("/api/") && !EMPLOYEE_PUBLIC_EXACT.has(pathname);
+    if (needsEmployee && !hasEmployeeSession) {
+      const target = pathname + req.nextUrl.search;
+      const url = req.nextUrl.clone();
+      url.pathname = "/portal/login";
+      url.search = "";
+      url.searchParams.set("next", target);
+      res = NextResponse.redirect(url);
+    } else {
+      const requestHeaders = new Headers(req.headers);
+      requestHeaders.set("x-nonce", nonce);
+      res = NextResponse.next({ request: { headers: requestHeaders } });
+    }
+    applySecurityHeaders(res, nonce);
+    return res;
+  }
 
   if (isReceiverArea(pathname)) {
     // Receiver-gated area. API paths defer to the handler's requireReceiver;
