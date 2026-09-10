@@ -10,7 +10,7 @@ import { requireEmployeeSession } from "@/lib/employee/session";
 import { portalEligibility } from "@/lib/employee/advances";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { RequestAdvance } from "./_components/request-advance";
-import { getPortalProfile, listPortalPayslips, portalYtd } from "@/lib/employee/portal";
+import { getPortalProfile, listPortalPayslips, portalYtd, getPayoutDestination } from "@/lib/employee/portal";
 import { destroyEmployeeSession } from "@/lib/employee/session";
 import { formatDate } from "@/lib/ui/format";
 import { peso, day } from "@/lib/payroll/payslip/format";
@@ -38,8 +38,9 @@ export default async function PortalPage(): Promise<JSX.Element> {
   // at last year's payslips in January is not shown an empty YTD.
   const year = payslips[0] ? new Date(payslips[0].periodStart).getUTCFullYear() : new Date().getUTCFullYear();
   const ytd = await portalYtd(session, year);
-  const [eligibility, csrfToken] = await Promise.all([
+  const [eligibility, payout, csrfToken] = await Promise.all([
     portalEligibility(session),
+    getPayoutDestination(session),
     cookies().then((c) => c.get(CSRF_COOKIE_NAME)?.value ?? ""),
   ]);
 
@@ -67,6 +68,38 @@ export default async function PortalPage(): Promise<JSX.Element> {
           </button>
         </form>
       </div>
+
+      <section className="flex flex-col gap-stack-sm">
+        <h2 className="font-geist text-headline-sm text-on-surface">How you get paid</h2>
+        <div className="rounded-xl border border-outline-variant bg-surface p-5">
+          {payout.account ? (
+            <p className="text-body-sm text-on-surface-variant">
+              Your pay is sent to the account{" "}
+              <span className="font-mono text-on-surface">{payout.account.email}</span>. Sign in there to move it
+              on.
+            </p>
+          ) : (
+            <p className="text-body-sm text-on-surface-variant">
+              You don&apos;t have a linked account, so each payment arrives as a private claim link emailed to{" "}
+              <span className="font-mono text-on-surface">{profile.email}</span> — open it and choose where the
+              money goes. If a payment looks missing, check that inbox (and its spam folder) before asking your
+              employer.
+            </p>
+          )}
+          {payout.lastPayout && (
+            <p className="mt-2 text-body-sm text-on-surface-variant">
+              Last sent:{" "}
+              <span className="font-mono text-on-surface">
+                {payout.lastPayout.amount} {payout.lastPayout.asset}
+              </span>{" "}
+              for the period starting {day(payout.lastPayout.onPeriodStart)}.
+            </p>
+          )}
+          <p className="mt-2 text-body-sm text-on-surface-variant">
+            To change where your pay goes, ask your employer — it is not something you can switch here.
+          </p>
+        </div>
+      </section>
 
       <section className="flex flex-col gap-stack-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

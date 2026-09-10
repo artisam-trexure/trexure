@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { forTenant } from "../db";
+import { forTenant, prisma } from "../db";
 import { Prisma } from "../generated/prisma/client";
 import { AppError } from "../http/problem";
 import { revokeEmployeeSessions } from "../employee/session";
@@ -104,6 +104,12 @@ export type EmployeeDetail = EmployeeView & {
    * The claim/wallet persona this employee is paid through, when one exists.
    * Absent means pay reaches them by claim link instead (#184) — a real state,
    * not missing data.
+   *
+   * Resolved by EMAIL, the way the payout actually routes: `createPoolBatch`
+   * decides on-platform versus claim-link by looking the employee's email up in
+   * the global `Receiver` table and never reads `Employee.receiverId`. Deriving
+   * this from the FK would let the page name an inbox the money never reaches
+   * (#251).
    */
   payoutAccount: { id: string; email: string } | null;
 };
@@ -246,10 +252,18 @@ export async function getEmployee(tenantId: string, id: string): Promise<Employe
     include: {
       role: true,
       packages: { orderBy: { effectiveFrom: "desc" }, include: PACKAGE_INCLUDE },
-      receiver: { select: { id: true, email: true } },
     },
   });
   if (!e) return null;
+
+  // Same lookup the payout path makes, lowercased to match how receiver auth
+  // stores addresses.
+  // `Receiver` is a GLOBAL persona, not tenant-scoped, so this reads with the
+  // base client — the same one `notifyOnPlatformReceiver` uses.
+  const payoutReceiver = await prisma.receiver.findUnique({
+    where: { email: e.email.toLowerCase() },
+    select: { id: true, email: true },
+  });
   const packages = e.packages.map(packageView);
   return {
     id: e.id,
@@ -259,7 +273,7 @@ export async function getEmployee(tenantId: string, id: string): Promise<Employe
     startDate: e.startDate.toISOString(),
     role: e.role ? { id: e.role.id, title: e.role.title } : null,
     receiverId: e.receiverId,
-    payoutAccount: e.receiver ? { id: e.receiver.id, email: e.receiver.email } : null,
+    payoutAccount: payoutReceiver,
     currentPackage: packages.find((p) => p.supersededAt === null) ?? null,
     packages,
   };

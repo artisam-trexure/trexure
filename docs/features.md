@@ -5,6 +5,47 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Employee portal: how you get paid — #251
+
+The last sub-bullet of #225's Workstream D. An employee could see what they
+earned and what was deducted, and nothing about **where the money went** — their
+payslip says "Paid as 683.7606838 XLM at 6.24 PHP", which gives the amount and
+the rate but not how to reach it.
+
+- **Derived the way the payment routes.** Nothing in the payout path reads
+  `Employee.receiverId`: `executeRun` hands `createPoolBatch` the employee's
+  **email**, and `notifyOnPlatformReceiver` decides on-platform versus
+  claim-link by looking that email up in the global `Receiver` table. A page
+  derived from the FK can name an inbox the money never reaches — reintroducing
+  the exact failure the claim-link copy exists to prevent — so both this page
+  and the employer-side view in `/employees/[id]` resolve by email, and stay in
+  agreement with each other and with what runs.
+- **Both states are real answers.** An on-platform email means pay lands in that
+  account. No linked account means each payment arrives as a claim link emailed to
+  them (#184) and they choose where it lands — and that is the case that matters
+  more, because an employee in it whose pay looks "missing" is actually looking
+  for an email. The copy says which inbox, and to check spam before asking their
+  employer.
+- **The claim-link token is never surfaced.** It is a bearer credential for one
+  payment; the page says a link was sent, never what it is. A test asserts
+  nothing token-shaped is in the payload at all.
+- **"Last sent" comes from the payslips**, so it needs no new query and cannot
+  disagree with them — and a payslip with no FX snapshot was computed rather
+  than paid, which reads as no payout rather than a zero one.
+- **Session-scoped like everything else on the portal**, with a forged
+  cross-tenant session resolving to nothing.
+- **Changing the destination is not offered here.** That is a money-movement
+  change and belongs behind the employer's approval, the same separation #249
+  kept for advances — and the page says so rather than leaving the absence to be
+  read as an oversight.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `next build` clean; 1,022 tests
+green, 7 new in `lib/employee/payout-destination.test.ts` against real Postgres
+— including an employee whose `receiverId` points at a different address than
+their own, verified to fail if the derivation goes back to the FK.
+
+---
+
 ## Employee portal: request a salary advance — #249
 
 The last of #225's Workstream D, and the only thing on the portal an employee

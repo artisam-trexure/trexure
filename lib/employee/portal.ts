@@ -195,3 +195,74 @@ export async function portalYtd(
     netPhp: totals.netPhp.toString(),
   };
 }
+
+export type PayoutDestination = {
+  /** The claim account pay is routed to, when the employer linked one. */
+  account: { email: string } | null;
+  /** What the most recent payslip actually sent, if anything has been sent. */
+  lastPayout: { asset: string; amount: string; onPeriodStart: string } | null;
+};
+
+/**
+ * How this employee gets paid (#251).
+ *
+ * The employee's own view of what #234 shows the employer. Both states are
+ * real: an on-platform account means pay lands in that inbox, and no account
+ * means pay arrives by claim link (#184) and they choose where it goes — which
+ * is the answer that matters more, because someone in that state whose pay
+ * looks "missing" is actually looking for an email.
+ *
+ * **Derived the way the payment routes, not from `Employee.receiverId`.**
+ * Nothing in the payout path reads that FK: `executeRun` hands `createPoolBatch`
+ * the employee's EMAIL, and `notifyOnPlatformReceiver` decides on-platform
+ * versus claim-link by looking that email up in the global `Receiver` table. A
+ * page derived from `receiverId` can therefore name an inbox the money never
+ * reaches — which is precisely the failure the no-account copy exists to
+ * prevent, reintroduced by the other branch. If `receiverId` is ever made
+ * authoritative for routing, this follows it there.
+ *
+ * The claim-link TOKEN is never surfaced here. It is a bearer credential for
+ * one payment; this says a link was sent, never what it is.
+ */
+export async function getPayoutDestination(session: SessionEmployee): Promise<PayoutDestination> {
+  const employee = await prisma.employee.findFirst({
+    where: { id: session.employeeId, tenantId: session.tenantId },
+    select: { email: true },
+  });
+
+  // The same lookup `notifyOnPlatformReceiver` makes, including the lowercasing
+  // — receiver auth stores emails lowercased, so anything else would disagree
+  // with the routing for a mixed-case address.
+  const receiver = employee
+    ? await prisma.receiver.findUnique({
+        where: { email: employee.email.toLowerCase() },
+        select: { email: true },
+      })
+    : null;
+
+  const lastPaid = await prisma.payslip.findFirst({
+    where: {
+      tenantId: session.tenantId,
+      employeeId: session.employeeId,
+      paidAsset: { not: null },
+      // Both in the `where` rather than one here and one in a later check: a row
+      // with an asset and no amount would otherwise yield null instead of
+      // falling through to the next complete payslip.
+      paidAmount: { not: null },
+    },
+    orderBy: { periodStart: "desc" },
+    select: { paidAsset: true, paidAmount: true, periodStart: true },
+  });
+
+  return {
+    account: receiver ? { email: receiver.email } : null,
+    lastPayout:
+      lastPaid?.paidAsset && lastPaid.paidAmount
+        ? {
+            asset: lastPaid.paidAsset,
+            amount: lastPaid.paidAmount.toString(),
+            onPeriodStart: lastPaid.periodStart.toISOString(),
+          }
+        : null,
+  };
+}
