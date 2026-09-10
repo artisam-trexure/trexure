@@ -201,22 +201,38 @@ export async function getPayslip(
 }
 
 /**
- * Year-to-date totals across a calendar year, for the payslip footer.
+ * Year-to-date totals across a calendar year.
  *
  * Summed from the stored payslips rather than recomputed: the YTD an employee
  * sees must agree with the payslips they were given, even where a rule set has
  * changed since.
+ *
+ * `throughPeriodStart` bounds the sum at a pay period, and a **payslip must
+ * always pass it**. On a payslip, "year to date" means cumulative *through this
+ * pay period* — it is how an employee checks that twelve payslips add up to
+ * their BIR 2316. Without the bound, opening January's payslip in June shows
+ * June's totals on a January document, and printing it twice gives two
+ * different documents. A dashboard showing "the year so far" is the one caller
+ * that legitimately omits it.
+ *
+ * `lte`, not `lt`: a second payslip for the same period — a 13th-month or
+ * off-cycle run, which #232 allows — belongs inside the total.
  */
 export async function ytdTotals(
   tenantId: string,
   employeeId: string,
   year: number,
+  throughPeriodStart?: Date,
 ): Promise<{ grossPhp: Decimal; deductionsPhp: Decimal; netPhp: Decimal }> {
   const agg = await prisma.payslip.aggregate({
     where: {
       tenantId,
       employeeId,
-      periodStart: { gte: new Date(Date.UTC(year, 0, 1)), lt: new Date(Date.UTC(year + 1, 0, 1)) },
+      periodStart: {
+        gte: new Date(Date.UTC(year, 0, 1)),
+        lt: new Date(Date.UTC(year + 1, 0, 1)),
+        ...(throughPeriodStart ? { lte: throughPeriodStart } : {}),
+      },
     },
     _sum: { grossPhp: true, deductionsPhp: true, netPhp: true },
   });

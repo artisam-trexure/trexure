@@ -1,6 +1,12 @@
 import "server-only";
 
 import { prisma } from "@/lib/db";
+import {
+  listPayslips,
+  getPayslip,
+  ytdTotals,
+  type PayslipView,
+} from "@/lib/payroll/payslip/snapshot";
 import type { SessionEmployee } from "./session";
 
 /**
@@ -17,8 +23,8 @@ import type { SessionEmployee } from "./session";
  * that filter. The employee scope is narrower than the tenant scope, so it is
  * applied explicitly, at every call, in this one module.
  *
- * Payslips are the point of the portal and arrive with #231; this is the shape
- * they will slot into.
+ * Payslips are the point of the portal (#245); they come from #231's snapshots
+ * through the same session-scoped reads.
  */
 
 export type PortalItem = {
@@ -54,6 +60,26 @@ export type PortalProfile = {
   currentPackage: PortalPackage | null;
   advances: PortalAdvance[];
 };
+
+/**
+ * Just the names a document needs — the employee's and their employer's.
+ *
+ * `getPortalProfile` also reads the current package, its items and every salary
+ * advance, none of which a payslip PDF has any use for.
+ */
+export async function getPortalIdentity(
+  session: SessionEmployee,
+): Promise<{ name: string; employerName: string } | null> {
+  const [employee, tenant] = await Promise.all([
+    prisma.employee.findFirst({
+      where: { id: session.employeeId, tenantId: session.tenantId },
+      select: { name: true },
+    }),
+    prisma.tenant.findUnique({ where: { id: session.tenantId }, select: { name: true } }),
+  ]);
+  if (!employee) return null;
+  return { name: employee.name, employerName: tenant?.name ?? "" };
+}
 
 /** The employee's own record. Returns null if the session's employee is gone. */
 export async function getPortalProfile(session: SessionEmployee): Promise<PortalProfile | null> {
@@ -122,4 +148,50 @@ export async function listPortalAdvances(session: SessionEmployee): Promise<Port
     status: a.status,
     createdAt: a.createdAt.toISOString(),
   }));
+}
+
+/**
+ * The employee's own payslips (#245).
+ *
+ * Same rule as everything else here: the query is driven by the SESSION's
+ * `employeeId` and `tenantId`, so there is no id in the request to substitute.
+ * `listPayslips` and `getPayslip` (#231) already take both, which is why this is
+ * a pass-through rather than a second implementation of the scoping.
+ */
+export async function listPortalPayslips(session: SessionEmployee): Promise<PayslipView[]> {
+  return listPayslips(session.tenantId, session.employeeId);
+}
+
+/**
+ * One payslip, or null.
+ *
+ * Null for a payslip that belongs to a colleague in the same tenant, exactly as
+ * for one that does not exist — the caller renders a 404 either way. A 403 would
+ * confirm the id is real, which is a small thing to leak and a free one not to.
+ */
+export async function getPortalPayslip(
+  session: SessionEmployee,
+  payslipId: string,
+): Promise<PayslipView | null> {
+  return getPayslip(session.tenantId, session.employeeId, payslipId);
+}
+
+/**
+ * Year-to-date totals, summed from the payslips the employee was actually given.
+ *
+ * A payslip passes `throughPeriodStart` so its YTD is cumulative through that
+ * pay period and stays the same however long afterwards it is opened. The
+ * portal index omits it, because "the year so far" is what that page means.
+ */
+export async function portalYtd(
+  session: SessionEmployee,
+  year: number,
+  throughPeriodStart?: Date,
+): Promise<{ grossPhp: string; deductionsPhp: string; netPhp: string }> {
+  const totals = await ytdTotals(session.tenantId, session.employeeId, year, throughPeriodStart);
+  return {
+    grossPhp: totals.grossPhp.toString(),
+    deductionsPhp: totals.deductionsPhp.toString(),
+    netPhp: totals.netPhp.toString(),
+  };
 }

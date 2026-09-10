@@ -1,10 +1,14 @@
 import type { JSX } from "react";
 import { notFound } from "next/navigation";
 
+import Link from "next/link";
+import type { Route } from "next";
+
 import { requireEmployeeSession } from "@/lib/employee/session";
-import { getPortalProfile } from "@/lib/employee/portal";
+import { getPortalProfile, listPortalPayslips, portalYtd } from "@/lib/employee/portal";
 import { destroyEmployeeSession } from "@/lib/employee/session";
 import { formatDate } from "@/lib/ui/format";
+import { peso, day } from "@/lib/payroll/payslip/format";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +27,12 @@ export default async function PortalPage(): Promise<JSX.Element> {
   const session = await requireEmployeeSession();
   const profile = await getPortalProfile(session);
   if (!profile) notFound();
+
+  const payslips = await listPortalPayslips(session);
+  // The calendar year the most recent payslip falls in, so an employee looking
+  // at last year's payslips in January is not shown an empty YTD.
+  const year = payslips[0] ? new Date(payslips[0].periodStart).getUTCFullYear() : new Date().getUTCFullYear();
+  const ytd = await portalYtd(session, year);
 
   async function logout(): Promise<void> {
     "use server";
@@ -50,10 +60,56 @@ export default async function PortalPage(): Promise<JSX.Element> {
       </div>
 
       <section className="flex flex-col gap-stack-sm">
-        <h2 className="font-geist text-headline-sm text-on-surface">Payslips</h2>
-        <p className="text-body-sm text-on-surface-variant">
-          Your payslips will appear here once your employer runs payroll on Trexure.
-        </p>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-geist text-headline-sm text-on-surface">Payslips</h2>
+          {payslips.length > 0 && (
+            <p className="text-body-sm text-on-surface-variant">
+              {year} to date: <span className="font-mono text-on-surface">{peso(ytd.netPhp)}</span> net
+            </p>
+          )}
+        </div>
+
+        {payslips.length === 0 ? (
+          <p className="text-body-sm text-on-surface-variant">
+            Your payslips will appear here once your employer runs payroll on Trexure.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface">
+            <table className="w-full border-collapse text-body-sm">
+              <thead className="border-b border-outline-variant bg-surface-container-low">
+                <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
+                  <th className="px-4 py-3 font-medium">Period</th>
+                  <th className="px-4 py-3 font-medium text-right">Gross</th>
+                  <th className="px-4 py-3 font-medium text-right">Deductions</th>
+                  <th className="px-4 py-3 font-medium text-right">Net</th>
+                  <th className="px-4 py-3 font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {payslips.map((p) => (
+                  <tr key={p.id} className="border-b border-outline-variant/50 last:border-0">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-on-surface">
+                      {day(p.periodStart)} – {day(p.periodEnd)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono text-on-surface-variant">{peso(p.grossPhp)}</td>
+                    <td className="px-4 py-2.5 text-right font-mono text-on-surface-variant">
+                      {peso(p.deductionsPhp)}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono font-bold text-on-surface">{peso(p.netPhp)}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <Link
+                        href={`/portal/payslips/${p.id}` as Route}
+                        className="text-body-sm font-bold text-primary hover:underline"
+                      >
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="flex flex-col gap-stack-sm">

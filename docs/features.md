@@ -5,6 +5,44 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Employee portal: payslips and pay history — #245
+
+#233 built the portal and #231 built payslips; the two were never joined, so
+`/portal` showed an employee their package and a placeholder where their
+payslips belong. That placeholder was the portal's whole stated purpose.
+
+- **The id in the URL authorizes nothing.** `getPortalPayslip` filters on the
+  session's `employeeId` **and** `tenantId`, so a colleague's payslip id in the
+  same workspace resolves to null and renders the same 404 as an id that does
+  not exist. A 403 would confirm the id is real — a small thing to leak and a
+  free one not to. Tested from both sides: Alice cannot open Bob's payslip, and
+  Bob can, so it is the pairing that fails rather than the id.
+- **The PDF route is scoped identically.** A download route that took the id at
+  face value would be the weaker of two doors into the same record, which is the
+  only door that then matters.
+- **Employer contributions are their own section**, labelled "paid by your
+  employer on top of your pay — not deducted from it". The #231 line kind stores
+  them with `amountPhp` of zero, and a test asserts the deductions rows still
+  total exactly `deductionsPhp`.
+- **Every deduction shows the schedule version that produced it**, so a figure
+  stays explainable after #229's tables move on.
+- **A payslip's YTD is cumulative through its own pay period**, not through
+  today. Without that bound, opening January's payslip in June shows June's
+  totals on a January document, and printing it twice gives two different
+  documents — which is not a record of anything, and it is what an employee
+  reconciles against their BIR 2316. The portal index deliberately omits the
+  bound, because "the year so far" is what a dashboard means. Both are summed
+  from stored payslips rather than recomputed, so they agree with the documents
+  the employee was given.
+- A shared `peso`/`day` formatter so a figure reads identically on the page and
+  in the PDF, including a negative net, which #230 deliberately does not clamp.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `next build` clean; 986 tests
+green, 13 new in `lib/employee/portal-payslips.test.ts` against real Postgres —
+including an as-of YTD case verified to fail without its bound.
+
+---
+
 ## Payroll run lifecycle: preview → approve → execute → retry — #232
 
 This is where the money actually moves, so the shape is dual control plus
