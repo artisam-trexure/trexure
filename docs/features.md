@@ -5,6 +5,82 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Payslip snapshots + PDF + StatutoryLiability ledger — #231
+
+`Receipt` is a **payment** receipt — corridor, FX, legs. A payslip is a
+different document with a different owner, and deductions withheld in
+**stablecoin** against an obligation denominated in **PHP** need a ledger that
+survives until the fiat anchor lands.
+
+- **Payslips are written once and never recomputed.** #230's computation is a
+  pure function of the rule sets in force at the time, and those change —
+  annually, sometimes retroactively. Recomputing a historical payslip would
+  silently restate what someone was paid. A test issues a payslip, then doubles
+  the PhilHealth rate in a later schedule, confirms the new schedule really does
+  produce a different net, and asserts the issued payslip and its
+  `ruleSetVersion` are untouched.
+- **The employer share is stored in its own column on its own line kind**, with
+  `amountPhp` set to zero. No sum over the employee column can pick it up,
+  whatever is written later. On the PDF it gets its own table, headed
+  "not deducted from your pay".
+- **PHP is authoritative in the ledger; the stablecoin is what was held.**
+  `amountPhp` and `heldAmount` are two columns, not one plus a derivation,
+  because between withholding and remittance the rate moves and the held
+  stablecoin may not cover the peso obligation. `liabilityReport` returns
+  `fxGapPhp` as its **own field** — positive when the held asset now covers more
+  than the debt, negative when the employer absorbs a shortfall — and reports an
+  unknown gap as `null`, never as zero. Both directions have tests.
+- **Accrual accumulates per `(tenant, period, agency)`**, uniquely constrained,
+  in a transaction — a period has many employees and each payslip adds to the
+  same row, so a partially-accrued payroll is not a state the ledger can be left
+  in. The held amount is derived at the rate current **when it was set aside**;
+  re-deriving it later at a newer rate is exactly the drift the ledger exists to
+  expose.
+- **Concurrent accruals collapse into one row.** Two payslips racing to open the
+  same generation both try to create it; one loses on the unique key, and a
+  unique violation **aborts the whole Postgres transaction** — so the recovery
+  is a retry of the transaction from outside, not a catch within it, which
+  cannot work. The retry finds the winner's open row and increments it. Both the
+  first-obligation and the after-remittance races have tests that fail without
+  the retry.
+- **A remitted row is never restated.** Accrual carries a `settlementSeq`: a
+  payslip accrued after a period was remitted — a back-dated hire, an off-cycle
+  run, a correction — opens the **next** generation instead of incrementing the
+  settled one. Incrementing it would leave a row marked REMITTED whose
+  `amountPhp` no longer matches what was actually paid, and would hide the new
+  obligation from every `status = ACCRUED` query an operator uses to find what
+  still needs paying.
+- **Remittance is a `where` guard, not a read-then-write**, so two concurrent
+  remittances cannot both claim the same liability. When the fiat anchor lands,
+  remitting is "convert held → PHP, pay the agency, clear the row" — no schema
+  migration.
+- **The three new models are registered in `DIRECT_TENANT_MODELS`.** Every read
+  in `lib/payroll/payslip/` filters `tenantId` explicitly, but `forTenant` is
+  the repo's isolation mechanism and it is opt-in by registration — an
+  unregistered model makes an unfiltered `forTenant(x).payslip.findMany(...)`
+  return every tenant's rows while looking exactly like the correctly-scoped
+  calls elsewhere. (`StatutoryRuleSet` is the deliberate opposite: shared
+  reference data, where scoping would make it invisible to everyone.)
+  `tests/tenant-isolation.test.ts` pins it.
+- **The PDF reuses `renderReportPdf`** rather than adding a second renderer, and
+  takes a `PayslipView` — already a projection — so there is no path for a stray
+  column, token or view-key fragment to reach the output. It carries period,
+  gross, itemised deductions with the schedule that produced each, employer
+  share, net, and YTD.
+- **YTD is summed from the stored payslips**, not recomputed, so what an employee
+  sees agrees with the payslips they were given even after a schedule changes.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `next build` clean; 946 tests
+green — 25 in `lib/payroll/payslip/` and 2 new tenant-isolation cases, all
+against real Postgres.
+
+**Note on precision:** the issue sketched `Decimal(23,7)`; these columns use
+`Decimal(38,8)` to match `PayrollRunLine` and every other money column in the
+schema. Mixing precisions across money columns that are summed together is a
+worse outcome than deviating from the sketch.
+
+---
+
 ## Employee auth: tenant-scoped employee session — #233
 
 The third persona. `User` is the employer's staff, `Receiver` is a **global**

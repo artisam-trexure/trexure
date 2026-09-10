@@ -35,6 +35,16 @@ const DIRECT_TENANT_MODELS = new Set([
   "Invitation",
   "PayrollRun",
   "PayrollRunLine",
+  // #231. Registered even though `lib/payroll/payslip/` filters `tenantId`
+  // explicitly on every read: `forTenant` is the repo's isolation mechanism and
+  // it is opt-in by registration, so an unregistered model makes
+  // `forTenant(x).payslip.findMany({ where: { employeeId } })` return every
+  // tenant's rows while looking exactly like the correctly-scoped calls
+  // elsewhere. (`StatutoryRuleSet` is the deliberate opposite — shared
+  // reference data, where scoping would make it invisible to everyone.)
+  "Payslip",
+  "PayslipLine",
+  "StatutoryLiability",
 ]);
 // Models scoped through their parent Payment relation (no own tenantId column).
 const RELATION_TENANT_MODELS = new Set(["PaymentLeg", "Receipt"]);

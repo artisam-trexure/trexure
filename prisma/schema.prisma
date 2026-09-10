@@ -822,6 +822,135 @@ model PayrollRunLine {
 // NOT tenant-scoped, deliberately: this is shared reference data, and adding it
 // to DIRECT_TENANT_MODELS in lib/db.ts would make it invisible to every tenant.
 
+// --- Payslips + statutory liability (#231) ----------------------------------
+
+enum PayslipLineKind {
+  EARNING
+  STATUTORY_EE
+  STATUTORY_ER
+  TAX
+  POST_TAX
+}
+
+// An immutable snapshot of one employee's pay for one period.
+//
+// Written ONCE and never recomputed. A rate change in #229 must not silently
+// rewrite last year's payslips: what an employee was paid, and on what
+// schedule, is a historical fact. Every line carries the `ruleSetVersion` that
+// produced it, so the figures stay explainable after the schedule moves on.
+//
+// PHP is the unit here. Stablecoin conversion is recorded alongside
+// (`paidAsset`/`paidAmount`/`fxRate`/`fxAsOf`) rather than instead of it.
+model Payslip {
+  id         String @id @default(cuid())
+  tenantId   String
+  employeeId String
+
+  // The run line that produced it, when a run did. Nullable and unique: a
+  // payslip can be issued outside a run, but a run line yields at most one.
+  runLineId String? @unique
+
+  periodStart DateTime
+  periodEnd   DateTime
+
+  grossPhp        Decimal @db.Decimal(38, 8)
+  deductionsPhp   Decimal @db.Decimal(38, 8)
+  netPhp          Decimal @db.Decimal(38, 8)
+  // Employer cost — a company liability shown on the payslip, never netted.
+  employerCostPhp Decimal @db.Decimal(38, 8)
+
+  // What actually moved, if it moved in stablecoin. All four are written
+  // together or not at all — a held amount without the rate that produced it is
+  // unauditable (see `assertFxComplete`).
+  paidAsset  String?
+  paidAmount Decimal?  @db.Decimal(38, 8)
+  fxRate     Decimal?  @db.Decimal(38, 8)
+  fxAsOf     DateTime?
+
+  lines     PayslipLine[]
+  createdAt DateTime      @default(now())
+
+  @@index([tenantId, employeeId, periodStart])
+  @@index([tenantId, periodStart])
+}
+
+model PayslipLine {
+  id        String  @id @default(cuid())
+  tenantId  String
+  payslipId String
+  payslip   Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+
+  kind  PayslipLineKind
+  label String
+
+  amountPhp         Decimal  @db.Decimal(38, 8)
+  // Employer share for a STATUTORY_ER line (including the SSS EC premium),
+  // kept apart from `amountPhp` so no total can pick it up by accident.
+  employerAmountPhp Decimal? @db.Decimal(38, 8)
+
+  // Denormalized on purpose: the rule set it came from may be superseded, and
+  // the payslip must still say which schedule produced this figure.
+  ruleSetVersion String?
+
+  sortOrder Int @default(0)
+
+  @@index([tenantId, payslipId])
+  @@index([payslipId])
+}
+
+enum LiabilityStatus {
+  ACCRUED
+  REMITTED
+}
+
+// What the employer owes an agency for a period, and what it is holding
+// against that debt.
+//
+// A period accrues into ONE open row per agency until it is remitted. A payslip
+// accrued after that remittance opens a NEW row (`settlementSeq + 1`) rather
+// than incrementing the settled one: a REMITTED row is a record of what was
+// actually paid, and quietly restating it would be the same class of mistake
+// the payslip half of this model exists to prevent. The late obligation then
+// shows up in the ACCRUED queries an operator uses to find what still needs
+// paying.
+//
+// `amountPhp` is AUTHORITATIVE — the obligation is denominated in pesos.
+// `heldAmount` is the stablecoin actually withheld at `fxRate` as of `fxAsOf`.
+// Between withholding and remittance the rate moves and the held stablecoin may
+// not cover the peso obligation; the employer absorbs that gap. Keeping the two
+// as separate columns is what makes the gap visible instead of absorbed
+// silently. When the fiat anchor lands, remittance is "convert held → PHP, pay
+// the agency, clear the liability" — with no schema migration.
+model StatutoryLiability {
+  id       String @id @default(cuid())
+  tenantId String
+
+  period String // "2026-09" — the period the obligation belongs to
+  kind   StatutoryKind
+
+  amountPhp  Decimal  @db.Decimal(38, 8)
+  heldAsset  String
+  heldAmount Decimal  @db.Decimal(38, 8)
+  fxRate     Decimal  @db.Decimal(38, 8)
+  fxAsOf     DateTime
+
+  status     LiabilityStatus @default(ACCRUED)
+  remittedAt DateTime?
+
+  // Settlement generation for this (tenant, period, agency). 0 is the first;
+  // each remittance closes a generation and the next accrual opens the one
+  // after it. Part of the unique key so at most one row per generation exists,
+  // which is what keeps concurrent accruals collapsing into one row.
+  settlementSeq Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, period, kind, settlementSeq])
+  @@index([tenantId, status])
+  @@index([tenantId, period, kind, status])
+}
+
 enum StatutoryKind {
   SSS
   PHILHEALTH
