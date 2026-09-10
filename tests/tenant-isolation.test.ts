@@ -36,9 +36,33 @@ beforeAll(async () => {
       recipientRef: "ref-b",
     },
   });
+
+  // One payroll run (with a line) per tenant — #228.
+  for (const [tenantId, tag] of [[tenantA, "A"], [tenantB, "B"]] as const) {
+    await prisma.payrollRun.create({
+      data: {
+        id: `iso-run-${tag}-${Date.now()}`,
+        tenantId,
+        periodStart: new Date("2026-10-01"),
+        periodEnd: new Date("2026-10-31"),
+        payDate: new Date("2026-11-05"),
+        createdByUserId: `iso-user-${tag.toLowerCase()}`,
+        lines: {
+          create: {
+            tenantId,
+            employeeId: `iso-emp-${tag}`,
+            grossPhp: "50000.00",
+            deductionsPhp: "5000.00",
+            netPhp: "45000.00",
+          },
+        },
+      },
+    });
+  }
 });
 
 afterAll(async () => {
+  await prisma.payrollRun.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.payment.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.tenant.deleteMany({ where: { id: { in: [tenantA, tenantB] } } });
   await prisma.$disconnect();
@@ -60,5 +84,41 @@ describe("tenant isolation under a session context", () => {
     const bPayment = await prisma.payment.findFirst({ where: { tenantId: tenantB } });
     const leaked = await db.payment.findFirst({ where: { id: bPayment!.id } });
     expect(leaked).toBeNull();
+  });
+
+  it("a Tenant-A session can only read Tenant-A payroll runs and lines", async () => {
+    const user = await requireSession();
+    const db = forTenant(user.tenantId);
+
+    const runs = await db.payrollRun.findMany();
+    expect(runs.length).toBe(1);
+    expect(runs[0]!.tenantId).toBe(tenantA);
+
+    const lines = await db.payrollRunLine.findMany();
+    expect(lines.length).toBe(1);
+    expect(lines[0]!.tenantId).toBe(tenantA);
+  });
+
+  it("a Tenant-A session cannot fetch a Tenant-B payroll run by id", async () => {
+    const user = await requireSession();
+    const db = forTenant(user.tenantId);
+    const bRun = await prisma.payrollRun.findFirst({ where: { tenantId: tenantB } });
+    expect(await db.payrollRun.findFirst({ where: { id: bRun!.id } })).toBeNull();
+  });
+
+  it("an employee appears at most once per payroll run", async () => {
+    const run = await prisma.payrollRun.findFirst({ where: { tenantId: tenantA } });
+    await expect(
+      prisma.payrollRunLine.create({
+        data: {
+          tenantId: tenantA,
+          runId: run!.id,
+          employeeId: "iso-emp-A",
+          grossPhp: "1.00",
+          deductionsPhp: "0.00",
+          netPhp: "1.00",
+        },
+      }),
+    ).rejects.toThrow();
   });
 });

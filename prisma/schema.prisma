@@ -640,3 +640,79 @@ model YieldPosition {
 
   @@index([tenantId, status])
 }
+
+// --- Payroll runs (#228) ---------------------------------------------------
+// A PayrollRun is the missing primitive: "October payroll for all 40 active
+// employees" — a pay period, a lifecycle, and one line per employee so a single
+// failed payout can be retried without re-running the whole batch. Schema only;
+// the API/UI and the approve→execute engine land in #232.
+
+enum PayrollRunStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PROCESSING
+  COMPLETED
+  PARTIALLY_FAILED
+  CANCELLED
+}
+
+enum PayrollRunLineStatus {
+  PENDING
+  PAID
+  FAILED
+  SKIPPED
+}
+
+model PayrollRun {
+  id       String @id @default(cuid())
+  tenantId String
+
+  periodStart DateTime
+  periodEnd   DateTime
+  payDate     DateTime
+
+  status PayrollRunStatus @default(DRAFT)
+
+  // Maker-checker: the approver MUST differ from the creator. Enforced in the
+  // approve path (#232), not by the database — Postgres cannot express it.
+  createdByUserId  String
+  approvedByUserId String?
+  approvedAt       DateTime?
+
+  // Set on execute — payouts reuse the existing PaymentBatch settlement path
+  // rather than inventing a second one.
+  batchId String?
+
+  lines PayrollRunLine[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId, periodStart])
+}
+
+model PayrollRunLine {
+  id       String     @id @default(cuid())
+  tenantId String
+  runId    String
+  run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  employeeId String
+
+  // All amounts are PHP at this layer. Stablecoin conversion happens at payout
+  // with a snapshotted FX rate (#231). Money is Decimal — never a float.
+  grossPhp      Decimal @db.Decimal(38, 8)
+  deductionsPhp Decimal @db.Decimal(38, 8)
+  netPhp        Decimal @db.Decimal(38, 8)
+
+  paymentId     String? // set when the payout is created
+  status        PayrollRunLineStatus @default(PENDING)
+  failureReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([runId, employeeId]) // an employee appears at most once per run
+  @@index([tenantId, runId])
+}

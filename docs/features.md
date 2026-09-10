@@ -5,6 +5,48 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## PayrollRun + PayrollRunLine schema and migration — #228
+
+The foundation for the payroll run engine (Workstream B of #225). Until now the
+product had per-employee `pay-salary` and a generic `PaymentBatch`, but no object
+representing *"October payroll for all 40 active employees"* — no pay period, no
+lifecycle, no per-line recovery. Schema + migration only; the API, UI and the
+approve→execute engine land in #232.
+
+- **`PayrollRun`** — `periodStart` / `periodEnd` / `payDate`, a
+  `PayrollRunStatus` lifecycle (`DRAFT → PENDING_APPROVAL → APPROVED →
+  PROCESSING → COMPLETED | PARTIALLY_FAILED | CANCELLED`), maker-checker fields
+  (`createdByUserId`, `approvedByUserId`, `approvedAt` — the approver must differ
+  from the creator, enforced in the approve path since Postgres can't express
+  it), and `batchId` linking to the **existing** `PaymentBatch` on execute rather
+  than inventing a second settlement path. Indexed `@@index([tenantId, periodStart])`.
+- **`PayrollRunLine`** — one row per employee per run, cascade-deleted with its
+  run, carrying `grossPhp` / `deductionsPhp` / `netPhp`, an optional `paymentId`
+  set when the payout is created, and `PayrollRunLineStatus`
+  (`PENDING | PAID | FAILED | SKIPPED`) + `failureReason` so a single failed
+  payout is retried without re-running the whole batch.
+  `@@unique([runId, employeeId])` — an employee appears at most once per run.
+- **Tenant-scoped.** Both models carry their own `tenantId` and are registered in
+  `DIRECT_TENANT_MODELS` (`lib/db.ts`), so `forTenant()` forces the scope on every
+  read and write.
+- **Money is `Decimal`, never a float.** All amounts are PHP at this layer;
+  stablecoin conversion happens at payout with a snapshotted FX rate (#231).
+
+**Verification:** `pnpm typecheck`, `pnpm lint` and `pnpm test` (146 files, 684
+tests) green against real Postgres; migration
+`20260910004702_add_payroll_run` applies cleanly. `tests/tenant-isolation.test.ts`
+gains three cases: cross-tenant reads of runs and lines are invisible, a Tenant-B
+run can't be fetched by id from a Tenant-A session, and the per-run employee
+uniqueness constraint rejects a duplicate line.
+
+**Notable deviation from the issue:** money columns use `Decimal(38, 8)`, not the
+`Decimal(23, 7)` written in the issue body — (38, 8) is the actual money
+convention across the schema (`Payment`, `PaymentBatch`, `SalaryAdvance`,
+`YieldPosition`, …) and `docs/migrations.md`, and the acceptance criterion asks
+for consistency with it.
+
+---
+
 ## Link-only recipient claim — no account between a contractor and their pay — #184
 
 Closes the last gap in the recipient surface: a contractor who has **never signed
