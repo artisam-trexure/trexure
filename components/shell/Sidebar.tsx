@@ -60,14 +60,14 @@ type NavItem = {
 };
 
 /**
- * What a payroll buyer should see first. `/payroll` (the run engine, #232) does
- * not exist yet, so Payroll points at the payroll report — the issue's own
- * interim, and the item moves when the route lands.
+ * What a payroll buyer should see first. Payroll now points at `/payroll`, the
+ * run engine's own surface (#232 built the lifecycle, #246 the UI); the payroll
+ * register stays reachable under Reports.
  */
 const PRIMARY: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "dashboard" },
   { href: "/employees", label: "People", icon: "badge", roles: HR_ROLES },
-  { href: "/reports/payroll", label: "Payroll", icon: "payments", roles: FINANCE_ROLES },
+  { href: "/payroll", label: "Payroll", icon: "payments", roles: FINANCE_ROLES },
   { href: "/payments", label: "Payments", icon: "swap_horiz" },
   {
     href: "/payments/new",

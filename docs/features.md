@@ -5,6 +5,59 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Payroll run wizard at /payroll — #246
+
+#232 built the whole run lifecycle behind four API routes and no UI, and the nav
+item from #234 still pointed at `/reports/payroll` with a note saying it would
+move once the run engine landed. It had. Until now a finance user could not run
+payroll without curl.
+
+- **The DRAFT run *is* the preview.** #232 computes every line and commits
+  nothing, so `/payroll/new` takes a period, creates the draft, and lands on the
+  run — rather than showing a throwaway preview and asking someone to confirm
+  the same numbers twice. What is on screen before approval is exactly what gets
+  paid after it.
+- **The Approve control is not rendered for the run's own creator**, who is told
+  why. The server refuses a self-approval with a 409 regardless; not showing the
+  button is so the UI does not offer an action that cannot succeed, and the copy
+  says the guarantee is the server's.
+- **A SKIPPED line does not read as an error.** It means a non-positive net —
+  #230 deliberately does not clamp — so it shows as "Nothing to pay" with an
+  explanation, in neutral rather than error styling. A test asserts the two
+  treatments differ, because that is exactly the kind of thing a later
+  refactor collapses.
+- **Execute is behind a confirmation that states what it will do** — "Pay
+  ₱1,284,300.00 to 27 employees", not "are you sure?", because a generic prompt
+  trains people to click through it. This is the only irreversible control in
+  the stack (#232 is explicit that a paid line is final and there is no
+  reversal), and it appears where the Approve button sat a refresh earlier — so
+  a hand repeating the last click lands on a confirmation rather than a
+  disbursement. The figures count only lines with a positive net, since a
+  skipped line disburses nothing.
+- **A draft can be recomputed** against today's employee data. `previewRun`
+  freezes each line's computation, which is what makes approval mean something —
+  and also means a draft computed on Monday and approved on Friday pays Monday's
+  numbers. Recompute is the only way to pick up a raise, a new hire, or an
+  advance since.
+- **A partially-failed run says it is recoverable**: how many lines failed, that
+  everyone else was paid, each line's `failureReason` inline, and a per-line
+  Retry.
+- **PROCESSING shows as in-flight** and offers no Execute, matching a lifecycle
+  that would refuse it.
+- **The UI re-decides nothing.** Every action is a thin caller of an endpoint
+  that owns the rule, and surfaces the server's own refusal text rather than
+  guessing at a more specific one.
+- Nav now points Payroll at `/payroll`; the payroll register stays under
+  Reports. `NavItem.href` is typed `Route`, so the old path would have failed to
+  compile once the route existed — which is what that typing was for.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `next build` clean; 1,003 tests
+green, 17 new covering the status presentation, peso formatting and the run
+controls — including that Execute does not pay on the first click — plus the
+updated nav assertion.
+
+---
+
 ## Employee portal: payslips and pay history — #245
 
 #233 built the portal and #231 built payslips; the two were never joined, so

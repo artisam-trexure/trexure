@@ -158,9 +158,11 @@ describe("Sidebar — People & Payroll IA (#234)", () => {
     expect(screen.queryByText("Advanced")).toBeNull();
   });
 
-  it("points Payroll at the payroll report until the run engine lands (#232)", () => {
+  it("points Payroll at the run engine's own surface (#246)", () => {
+    // Was /reports/payroll while the run engine had no UI. The register stays
+    // reachable under Reports; the nav item is about running payroll.
     render(<Sidebar username="admin" role="ADMIN" newPaymentsEnabled />);
-    expect(screen.getByText("Payroll").closest("a")?.getAttribute("href")).toBe("/reports/payroll");
+    expect(screen.getByText("Payroll").closest("a")?.getAttribute("href")).toBe("/payroll");
   });
 
   describe("role gating — no link the role cannot open", () => {
