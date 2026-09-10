@@ -5,6 +5,70 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Audit log surfaced as an activity feed — #226
+
+`recordAudit` (`lib/audit/log.ts`) has been writing to `AuditLog` since #143 —
+across the admin, report, settings, key and disclosure paths — and nothing ever
+surfaced it. Companies evaluating a payroll product expect to see who did what,
+and much of it was already being captured. Read-only: no new writes, no new
+audited actions, so the feed shows exactly the coverage that exists today (login
+and payment creation, among others, are not yet among the call sites — see
+Follow-up).
+
+- **`GET /api/audit`** — newest-first, cursor-paginated, filterable by `actor`
+  and `action`. **ADMIN/FINANCE only** (`FINANCE_ROLES`): the audit log says who
+  did what with the company's money and its access, which is neither a VIEWER's
+  nor HR's surface. The query schema is `.strict()`, so `?tenantId=…` is a 400,
+  not a smuggled scope — the tenant only ever comes from the session and is
+  injected by `forTenant`.
+- **`/settings/activity`** — the feed, with actor/action filters and Load more.
+  First page rendered server-side; filtering and paging re-query the same
+  role-gated endpoint. A non-ADMIN/FINANCE user gets a 404, matching
+  `/settings/team`, and `/settings` only renders the link to a role that can open
+  it.
+- **`metadata` and `ip` are never projected.** `metadata` is an untyped JSON bag
+  written by ~20 call sites, so a feed that rendered it would be one careless
+  `recordAudit` away from putting a token or view-key fragment on a screen.
+  Withholding it is a property of the query rather than a filter someone has to
+  remember — the same choice `recentAuditLogs` already makes for the platform
+  console. A test asserts the projection carries exactly
+  `id, action, actor, actorId, target, createdAt` and nothing else.
+- **The filter lists are a `GROUP BY`, not a full scan.** Prisma only pushes
+  `findMany({ distinct })` down to SQL under the `nativeDistinct` preview
+  feature, which this schema does not enable — so `distinct` fetches every row
+  and de-duplicates in Node. The audit log is append-only and never pruned, and
+  this page renders the filter lists on every load, so `groupBy` is what keeps
+  the query flat as the log grows.
+- **A page cursor must name a row the tenant owns.** `forTenant` injects
+  `tenantId` into `where` but not into `cursor`, which Prisma resolves with its
+  own unfiltered `SELECT ... WHERE id = $1`. A foreign id never returns a foreign
+  row, but it would position this tenant's page at that row's `createdAt` — a
+  timestamp oracle. The cursor is read through the scoped client first, so a
+  foreign, stale or invented cursor is a 400 rather than a silently empty feed.
+- **Timestamps render in the reader's timezone.** The first page is
+  server-rendered, so the cell paints an explicitly-labelled UTC value and swaps
+  to local time on mount, with the exact ISO instant on hover — rather than an
+  unmarked wall clock eight hours off from every other timestamp in the app.
+- **Actor names are resolved tenant-scoped.** `AuditLog.userId` is a bare column
+  with no relation, so usernames come from a second lookup filtered to the
+  caller's tenant. A row attributed to a foreign user id — the shape a platform
+  operator acting cross-tenant leaves behind — resolves to `null`, not to another
+  workspace's username. There's a test for exactly that.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (154 files, 751
+tests) and `next build` green against real Postgres. New coverage:
+`lib/audit/feed.test.ts` (10 cases — ordering, cross-tenant invisibility,
+projection shape, actor resolution, both filters, cursor paging without repeats
+or gaps, filter options), `app/api/audit/route.test.ts` (8 — the role matrix
+including HR, limit clamping, strict query), and a case in
+`tests/tenant-isolation.test.ts`.
+
+**Follow-up, not expanded here:** the feed shows what is audited today. Actions
+that aren't currently audited (login, payment creation, most read paths) are a
+gap at the `recordAudit` call site, and widening them is its own change.
+
+---
+
 ## Team invitations, expanded roles & /settings/team — #227
 
 Signup always provisioned a **new tenant** (`provisionTenant`), so there was no

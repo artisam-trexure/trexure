@@ -9,6 +9,7 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 
 import { prisma, forTenant } from "@/lib/db";
+import { listAuditEntries } from "@/lib/audit/feed";
 import { requireSession } from "@/lib/auth/session";
 
 let tenantA: string;
@@ -58,6 +59,16 @@ beforeAll(async () => {
         invitedByUserId: admin.id,
       },
     });
+    // One audit entry per tenant (#226) — the activity feed's source.
+    await prisma.auditLog.create({
+      data: {
+        tenantId,
+        userId: admin.id,
+        action: "apikey.create",
+        target: `iso-key-${tag}`,
+        metadata: { secretish: `ISO-SECRET-${tag}` },
+      },
+    });
     await prisma.payrollRun.create({
       data: {
         id: `iso-run-${tag}-${Date.now()}`,
@@ -81,6 +92,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await prisma.auditLog.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.invitation.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.payrollRun.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.user.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
@@ -135,6 +147,17 @@ describe("tenant isolation under a session context", () => {
       select: { revokedAt: true },
     });
     expect(still!.revokedAt).toBeNull();
+  });
+
+  it("the activity feed shows only this tenant's audit entries (#226)", async () => {
+    const user = await requireSession();
+    const page = await listAuditEntries(user.tenantId, { limit: 50 });
+
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]!.target).toBe("iso-key-A");
+    expect(page.items.some((e) => e.target === "iso-key-B")).toBe(false);
+    // The metadata bag never reaches the projection, for either tenant.
+    expect(JSON.stringify(page)).not.toContain("ISO-SECRET");
   });
 
   it("an invitation's raw token is never stored — only its hash", async () => {

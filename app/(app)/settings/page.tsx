@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireSession } from "../../../lib/auth/session";
-import { hasRole, TEAM_ROLES } from "../../../lib/auth/roles";
+import { hasRole, TEAM_ROLES, FINANCE_ROLES } from "../../../lib/auth/roles";
 import { getSettingsView } from "../../../lib/settings/load";
 import { ViewKeyForm } from "./_components/view-key-form";
 import { AnchorConfigForm } from "./_components/anchor-config-form";
@@ -17,6 +17,14 @@ export default async function SettingsPage() {
       <div className="flex items-center justify-between">
         <h1 className="font-geist text-headline-lg text-on-surface">Settings</h1>
         <div className="flex gap-3">
+        {hasRole(user, FINANCE_ROLES) && (
+          <Link
+            href="/settings/activity"
+            className="bg-surface border border-primary/20 text-primary rounded-lg font-bold px-6 py-2.5 hover:bg-primary hover:text-on-primary active:scale-95 transition-all"
+          >
+            Activity
+          </Link>
+        )}
         {hasRole(user, TEAM_ROLES) && (
           <Link
             href="/settings/team"
