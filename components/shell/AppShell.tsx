@@ -17,6 +17,7 @@ import type { Role } from "@/lib/generated/prisma/client";
 export function AppShell({
   username,
   role,
+  isPlatformAdmin,
   newPaymentsEnabled,
   poolRailEnabled,
   yieldEnabled,
@@ -25,6 +26,8 @@ export function AppShell({
 }: {
   username: string;
   role: Role;
+  /** Platform-operator flag — NOT a tenant role. Gates the /admin nav item. */
+  isPlatformAdmin: boolean;
   newPaymentsEnabled: boolean;
   poolRailEnabled: boolean;
   yieldEnabled: boolean;
@@ -44,7 +47,7 @@ export function AppShell({
     setOpen(false);
   }
 
-  const nav = { username, role, newPaymentsEnabled, poolRailEnabled, yieldEnabled, onLogout };
+  const nav = { username, role, isPlatformAdmin, newPaymentsEnabled, poolRailEnabled, yieldEnabled, onLogout };
 
   return (
     <div className="h-screen overflow-hidden flex bg-background text-on-surface">

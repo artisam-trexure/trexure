@@ -101,6 +101,21 @@ export default async function EmployeeDetailPage({
         </p>
       </div>
 
+      <section className="flex flex-col gap-stack-sm">
+        <h2 className="font-geist text-headline-sm text-on-surface">Payout destination</h2>
+        {employee.payoutAccount ? (
+          <p className="text-body-sm text-on-surface-variant">
+            Paid to the linked account{" "}
+            <span className="font-mono text-on-surface">{employee.payoutAccount.email}</span>.
+          </p>
+        ) : (
+          <p className="text-body-sm text-on-surface-variant">
+            No linked account — pay reaches this employee by claim link, and they choose where it lands. Linking
+            an account is optional.
+          </p>
+        )}
+      </section>
+
       <section className="flex flex-col gap-stack-md">
         <h2 className="font-geist text-headline-sm text-on-surface">Current package</h2>
         {employee.currentPackage ? (

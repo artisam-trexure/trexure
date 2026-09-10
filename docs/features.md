@@ -5,6 +5,58 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Nav / IA restructure: People & Payroll first — #234
+
+The nav opened with Payments, Private Transfer and Treasury Yield, so an HR or
+finance buyer saw a crypto treasury tool. It is a payroll product. The
+capability did not change — the emphasis did.
+
+```
+Dashboard · People · Payroll · Payments · New Payment · Reports · Settings · Admin
+  └ Advanced (collapsed):  Private Transfer · Batch payments · Treasury Yield
+```
+
+- **Nothing was deleted or gated further.** `/pool`, `/pool/batches` and `/yield`
+  keep their existing `ENABLE_POOL_RAIL` / `ENABLE_YIELD` flags and their route
+  guards, stay reachable by direct URL, and still work in a demo. They moved in
+  the nav; that is all.
+- **Advanced is a `<details>`, not component state.** It collapses without
+  JavaScript, its summary is focusable and toggles on Enter for free, and it
+  opens itself when the current route is inside — nobody should have to hunt for
+  the page they are already on. It does not render at all when every item inside
+  it is unavailable to the current role or flags.
+- **The nav is declarative now.** It was nine near-identical `Link` blocks whose
+  active-state logic had drifted: two compared `pathname` exactly while the rest
+  used `startsWith`, so a nested route kept or lost its highlight depending on
+  which link you looked at. One `activeHref` now picks the **deepest** matching
+  item, which fixes two real bugs — `/payments/new` used to highlight both
+  itself and Payments, and `/pool/batches` used to highlight Private Transfer.
+- **Role gating matches the route guards**, item by item: People is HR, Payroll
+  and Reports are FINANCE, Payments and Settings are anyone signed in (which is
+  what those pages actually allow). Tests assert the exact visible set for HR,
+  FINANCE and VIEWER, so a link that a role cannot open cannot appear.
+- **Fixed: the Admin link 404'd for every workspace owner.** `/admin` gates on
+  `isPlatformAdmin`, the platform-operator boundary; the sidebar gated on
+  `TEAM_ROLES` (`["ADMIN"]`), the per-tenant role that **every self-signup
+  receives**. Two different boundaries, and `lib/auth/roles.ts` says so in as
+  many words. The item now gates on `isPlatformAdmin`, threaded from the session
+  through `AppShell` — carried as its own field beside `role` rather than folded
+  into it, because conflating them is what caused this.
+- **Payroll points at `/reports/payroll`** until the run engine (#232) provides
+  `/payroll`. `NavItem.href` is typed `Route` rather than `string`, so
+  `typedRoutes` checks all nine paths in the table — including that one going
+  stale when `/payroll` lands.
+- **Employee detail gained a Payout destination section** — the linked claim
+  account, or an explanation that pay reaches them by claim link (#184) instead.
+  Not missing data, a real state. Payslips join this view with #231.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `next build` clean; 827 tests
+green (13 new in `components/shell/__tests__/Sidebar.test.tsx` covering the
+order, the Advanced disclosure, per-role visible sets and the four active-state
+cases).
+
+---
+
 ## Statutory deduction calculation pipeline — #230
 
 `StatutoryRuleSet` (#229) answers "what does this schedule say for amount X".

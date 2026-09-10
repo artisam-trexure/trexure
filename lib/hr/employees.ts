@@ -96,7 +96,15 @@ export type EmployeeView = {
   receiverId: string | null;
   currentPackage: PackageView | null;
 };
-export type EmployeeDetail = EmployeeView & { packages: PackageView[] };
+export type EmployeeDetail = EmployeeView & {
+  packages: PackageView[];
+  /**
+   * The claim/wallet persona this employee is paid through, when one exists.
+   * Absent means pay reaches them by claim link instead (#184) — a real state,
+   * not missing data.
+   */
+  payoutAccount: { id: string; email: string } | null;
+};
 export type RoleView = { id: string; title: string; seniorityBand: string | null };
 
 const PACKAGE_INCLUDE = { items: { orderBy: { createdAt: "asc" } } } satisfies Prisma.CompensationPackageInclude;
@@ -236,6 +244,7 @@ export async function getEmployee(tenantId: string, id: string): Promise<Employe
     include: {
       role: true,
       packages: { orderBy: { effectiveFrom: "desc" }, include: PACKAGE_INCLUDE },
+      receiver: { select: { id: true, email: true } },
     },
   });
   if (!e) return null;
@@ -248,6 +257,7 @@ export async function getEmployee(tenantId: string, id: string): Promise<Employe
     startDate: e.startDate.toISOString(),
     role: e.role ? { id: e.role.id, title: e.role.title } : null,
     receiverId: e.receiverId,
+    payoutAccount: e.receiver ? { id: e.receiver.id, email: e.receiver.email } : null,
     currentPackage: packages.find((p) => p.supersededAt === null) ?? null,
     packages,
   };

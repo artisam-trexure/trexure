@@ -16,6 +16,7 @@ export default async function AppLayout({ children }: { children: ReactNode }): 
     <AppShell
       username={user.username}
       role={user.role}
+      isPlatformAdmin={user.isPlatformAdmin}
       newPaymentsEnabled={env.ENABLE_NEW_PAYMENTS}
       poolRailEnabled={env.ENABLE_POOL_RAIL}
       yieldEnabled={env.ENABLE_YIELD}

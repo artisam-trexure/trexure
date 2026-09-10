@@ -13,6 +13,7 @@ function renderShell() {
     <AppShell
       username="admin"
       role="ADMIN"
+      isPlatformAdmin={false}
       newPaymentsEnabled
       poolRailEnabled={false}
       yieldEnabled={false}
