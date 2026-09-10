@@ -5,6 +5,84 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Payroll run lifecycle: preview → approve → execute → retry — #232
+
+This is where the money actually moves, so the shape is dual control plus
+per-line recovery.
+
+- **Nothing leaves the system in DRAFT.** A preview computes every eligible
+  employee's payslip through the #230 pipeline and persists the lines;
+  recomputing replaces them, because a preview is a view of current facts and
+  stale lines from an earlier attempt are worse than none. An approved run
+  refuses to recompute — its numbers are what was approved.
+- **Maker-checker is enforced in code and in the `where`.** Postgres cannot
+  express "this column must differ from that one across a transition", so
+  `approveRun` refuses a self-approval with a 409 and the status guard is in the
+  update, so two approvals racing cannot both land. FINANCE/ADMIN only.
+- **Executing twice does not double-pay.** Two guards, not one: the
+  APPROVED → PROCESSING transition is a conditional update, so a second call
+  finds the run no longer APPROVED and is refused; and every line already
+  carrying a `paymentId` is skipped even if somehow reached again. **Retrying a
+  line claims it the same way** — a read-then-write would let two concurrent
+  retries both pay, leaving the second payment real, funded and orphaned, with
+  no line referencing it.
+- **Approval freezes the payslip, not just the total.** The full itemised
+  computation is stored on the line at preview and handed to `createPayslip`
+  unchanged at payout. Recomputing at settlement would read the employee's
+  *current* package and *current* advances — so a raise or an advance landing
+  between approval and payday would put a `netPhp` on the payslip that disagrees
+  with the `paidAmount` printed beside it, in the one document the employee is
+  given as the record of their pay. Money crosses the JSON column as decimal
+  strings; JSON has one number type and it is a float.
+- **A failed retry releases the line**, for the same reason and by the same
+  mechanism. A throw between claiming a FAILED line and recording its outcome
+  used to leave it PENDING forever — `retryLine` needs FAILED to claim, and
+  `executeRun` only runs on an APPROVED run, which by then it is not. Capacity
+  is pre-checked there too, since retrying against a full pool is exactly the
+  situation in which payouts failed in the first place.
+- **A failed execution releases the run.** Anything throwing after the
+  APPROVED → PROCESSING claim used to strand the run in PROCESSING forever —
+  nothing else writes that column. The realistic trigger is the fixed-capacity
+  shielded pool having fewer free leaves than the run has employees, where
+  `createPoolBatch` throws for the whole batch before any deposit, and the
+  operator's fix is to redeploy the pool and re-run — which a stranded run made
+  impossible. Capacity is now pre-checked *before* the claim so the common case
+  is a clean 409 on an untouched run, and any other throw releases the claim.
+- **One failing line does not abort the run.** It lands FAILED with its reason,
+  the rest are paid, the run finishes PARTIALLY_FAILED, and that line is
+  individually retryable. A failing employee must never strand everyone else's
+  pay.
+- **A non-positive net is SKIPPED, not FAILED.** #230 deliberately does not clamp
+  a net that an advance repayment has taken below zero; there is nothing to
+  disburse and nothing to retry, so the line says so rather than pretending the
+  rail refused it.
+- **No new settlement path.** Payouts go through the existing `createPoolBatch`
+  spine — the same one the salary-advance payout already uses. A retry is a
+  one-row batch through the same call, which gives it its own `PaymentBatch`:
+  the honest record, since the retry really was a separate settlement.
+- **One FX quote per execution**, snapshotted onto every payslip and liability it
+  produces. Re-quoting per line would convert two employees in the same run at
+  different rates, which is a reconciliation problem nobody asked for.
+- **The paperwork follows the money.** The payslip (#231) and the liability
+  accrual are written *after* the payout, so a run that dies mid-flight never
+  leaves a payslip for money that did not move — and they are best-effort, so a
+  failure to write them cannot mark a paid line as failed. It is logged loudly
+  instead.
+- **Every transition is audited**: `payroll.run.preview`, `.approve`, `.execute`,
+  `.line.retry`.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `next build` clean; 973 tests
+green, 27 in `lib/payroll/run/` against real Postgres with the payout rail
+mocked at `createPoolBatch` — the state machine around the money is what these
+pin, and it lives in the rows rather than in Stellar. The concurrent-retry and
+line-release tests were each verified to fail without the code they guard.
+
+**Follow-up, not in this change:** the `/payroll` UI (the nav item from #234
+still points at `/reports/payroll`), and the year-end annualisation adjustment
+#230 scoped out.
+
+---
+
 ## Payslip snapshots + PDF + StatutoryLiability ledger — #231
 
 `Receipt` is a **payment** receipt — corridor, FX, legs. A payslip is a

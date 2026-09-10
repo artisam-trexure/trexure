@@ -801,6 +801,16 @@ model PayrollRunLine {
   deductionsPhp Decimal @db.Decimal(38, 8)
   netPhp        Decimal @db.Decimal(38, 8)
 
+  // The full itemised payslip computation, frozen at preview (#232). The three
+  // money columns above are its totals; this is everything behind them.
+  //
+  // Persisted rather than recomputed at payout because approval has to mean
+  // something: a package edited or an advance disbursed between approval and
+  // payday would otherwise put a different payslip in front of the employee
+  // than the amount that actually left the building. Serialized with money as
+  // decimal STRINGS — JSON has one number type and it is a float.
+  computation Json?
+
   paymentId     String? // set when the payout is created
   status        PayrollRunLineStatus @default(PENDING)
   failureReason String?
