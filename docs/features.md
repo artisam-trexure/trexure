@@ -5,6 +5,73 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Team invitations, expanded roles & /settings/team — #227
+
+Signup always provisioned a **new tenant** (`provisionTenant`), so there was no
+way to add a colleague to an existing workspace — a finance team had to share one
+password. This is Workstream A of #225, and it unblocks the rest of it.
+
+- **Role model expanded** — `Role` goes from `ADMIN | MEMBER` to
+  `ADMIN | FINANCE | HR | VIEWER`. The migration maps every existing `MEMBER` to
+  **VIEWER**: `MEMBER` never implied write intent, so mapping it into a writing
+  role would have silently granted access. `isPlatformAdmin` is untouched — it
+  remains the cross-tenant operator boundary that self-signup (and now an
+  invitation) can never grant.
+- **`Invitation` model** — `tenantId`, `email`, `role`, `tokenHash`, `expiresAt`,
+  `acceptedAt`, `invitedByUserId`, plus `acceptedUserId` / `revokedAt`. Only the
+  **sha256** of the token is stored, so a database read alone can't redeem an
+  invite — the shape already proven by `ClaimLink` (#81/#184).
+- **`POST /api/team/invitations`** — ADMIN only, CSRF-gated, rate-limited 20/h
+  per tenant (it sends mail to a third party). The token is never returned in the
+  response; it exists only in the email. Re-inviting an address rotates the
+  token, so the earlier link stops working.
+- **`POST /api/team/invitations/accept`** — the token rides in the **body**, so
+  the endpoint is **CSRF-exempt by construction** (no ambient cookie for a
+  cross-site page to forge with — the same reasoning as the claim-token path in
+  `app/api/claim/route.ts`) and rate-limited 10/10min per IP. It creates a `User`
+  on the **existing** tenant and never calls `provisionTenant`. Single-use is
+  enforced inside the transaction by claiming the row with a conditional update,
+  so two concurrent redemptions of one token still produce exactly one user.
+- **`DELETE /api/team/invitations/[id]`** — revoke, tenant-scoped; a foreign id
+  returns 404 rather than confirming another workspace's invite exists.
+- **`PATCH /api/team/members/[id]`** — change role or deactivate. Two invariants:
+  you cannot modify **yourself**, and the workspace must keep at least one active
+  ADMIN. Deactivating deletes that member's live sessions, and `getSessionUser`
+  + both login paths reject a deactivated user (with the same generic message as
+  a bad password — never confirming the account exists).
+- **`requireRole(session, roles)`** (`lib/auth/roles.ts`) with the groups
+  `FINANCE_ROLES` (money movement + reports), `HR_ROLES` (people + compensation)
+  and `TEAM_ROLES` (ADMIN only). Applied across every HR/report/disclosure/yield
+  endpoint and their page guards, replacing the blanket `requireAdmin`, so
+  FINANCE and HR get exactly the surface they need and VIEWER stays read-only.
+  The sidebar now gates Reports/Yield on FINANCE and Employees on HR.
+- **`/settings/team`** — ADMIN-only (404 otherwise): members with role selects and
+  deactivate, pending invitations with revoke, and the invite form.
+  **`/invite?t=…`** is the public landing page — the invitee has no session by
+  definition, so, like `/claim/access`, the page authenticates the token itself.
+- **Deactivation is reversible** — `deactivate` is a boolean, `false` clears
+  `deactivatedAt`, and a deactivated row keeps a Reactivate button. An admin who
+  deactivates the wrong member undoes it in the product, not with a manual
+  `UPDATE` against production. Reactivating can never trip the last-admin guard.
+- **`requireAdmin` is gone** — every production caller moved to `requireRole`;
+  leaving the coarse gate exported would only invite a future route to reach for
+  it. `requirePlatformAdmin` (the cross-tenant boundary) is untouched.
+- **Email HTML is escaped** — `escapeHtml` in `lib/email/templates.ts` now wraps
+  every interpolated value in both the invitation and the (pre-existing) claim
+  template. Tenant names are user-supplied at signup and these messages go to
+  third parties.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `pnpm test` (151 files, 725
+tests) and `next build` all green against real Postgres. New coverage:
+`lib/auth/roles.test.ts` (the gate matrix), `lib/team/invitation.test.ts`
+(hash-only storage, same-tenant accept, single-use, expiry, revoke, cross-tenant
+revoke refused), the three route suites, `middleware.test.ts` (invite public,
+rest of `/api/team` gated), `lib/auth/session.test.ts` (deactivation kills a live
+session) and `tests/tenant-isolation.test.ts` (a tenant can neither read nor
+revoke another tenant's invitations).
+
+---
+
 ## PayrollRun + PayrollRunLine schema and migration — #228
 
 The foundation for the payroll run engine (Workstream B of #225). Until now the

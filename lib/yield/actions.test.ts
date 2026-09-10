@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { requireAdmin, saveYieldConfig, recordAudit } = vi.hoisted(() => ({
-  requireAdmin: vi.fn(),
+const { requireSession, saveYieldConfig, recordAudit } = vi.hoisted(() => ({
+  requireSession: vi.fn(),
   saveYieldConfig: vi.fn(),
   recordAudit: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../auth/session", () => ({ requireAdmin }));
+vi.mock("../auth/session", () => ({ requireSession }));
 vi.mock("./config", () => ({ saveYieldConfig }));
 vi.mock("../audit/log", () => ({ recordAudit }));
 
@@ -21,7 +21,7 @@ function fd(entries: Record<string, string>): FormData {
 
 describe("saveYieldConfigAction", () => {
   beforeEach(() => {
-    requireAdmin.mockReset().mockResolvedValue({ id: "u_1", tenantId: "t_A", role: "ADMIN" });
+    requireSession.mockReset().mockResolvedValue({ id: "u_1", tenantId: "t_A", role: "ADMIN" });
     saveYieldConfig.mockReset().mockResolvedValue({
       enabled: true, yieldAsset: "YLDS", minIdleBuffer: "100", sweepThreshold: "50", feeBps: "25",
     });
@@ -54,8 +54,8 @@ describe("saveYieldConfigAction", () => {
     expect(recordAudit).not.toHaveBeenCalled();
   });
 
-  it("rejects a non-admin (requireAdmin throws) without saving", async () => {
-    requireAdmin.mockRejectedValueOnce(new AppError(403, "Forbidden", "Admin only"));
+  it("rejects a VIEWER (requireRole) without saving", async () => {
+    requireSession.mockResolvedValueOnce({ id: "u_2", tenantId: "t_A", role: "VIEWER" });
     const res = await saveYieldConfigAction(null, fd({ enabled: "on" }));
     expect(res.ok).toBe(false);
     expect(saveYieldConfig).not.toHaveBeenCalled();

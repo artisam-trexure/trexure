@@ -2,7 +2,19 @@ import { NextResponse, type NextRequest } from "next/server";
 import { RECEIVER_SESSION_COOKIE_NAME } from "@/lib/receiver/cookie";
 
 // Public = no session required. Webhooks are HMAC-authed in their handlers.
-const PUBLIC_EXACT = new Set(["/login", "/signup", "/api/auth/login", "/api/auth/signup", "/api/health"]);
+// `/invite` and its accept endpoint are public because the `?t=` token IS the
+// credential (#227) — the page resolves it itself via `authorizeInvitation`, the
+// same shape as `/claim/access` below. An invitee has no session yet by
+// definition, so a session gate here would make the invite unusable.
+const PUBLIC_EXACT = new Set([
+  "/login",
+  "/signup",
+  "/invite",
+  "/api/auth/login",
+  "/api/auth/signup",
+  "/api/team/invitations/accept",
+  "/api/health",
+]);
 
 function isPublic(pathname: string): boolean {
   if (PUBLIC_EXACT.has(pathname)) return true;
@@ -101,7 +113,7 @@ export function middleware(req: NextRequest): NextResponse {
 
   if (!isPublic(pathname) && !hasSession) {
     // Presence gate only — full identity/role validation happens in route handlers
-    // / RSC via requireSession / requireAdmin (AGENT §5: no DB in edge middleware).
+    // / RSC via requireSession / requireRole (AGENT §5: no DB in edge middleware).
     if (pathname.startsWith("/api/")) {
       res = NextResponse.json(
         { type: "about:blank", title: "Unauthorized", status: 401, detail: "Authentication required." },

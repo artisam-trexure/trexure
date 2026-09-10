@@ -16,7 +16,16 @@ vi.mock("@/lib/env", () => ({ env: { SESSION_COOKIE_NAME: "__Host-trexure_sessio
 // --- In-memory prisma.session + user join ---
 type Row = { id: string; userId: string; tokenHash: string; expiresAt: Date; createdAt: Date };
 const sessions: Row[] = [];
-const users = [{ id: "u1", username: "admin", role: "ADMIN" as const, tenantId: "t1", isPlatformAdmin: false }];
+const users = [
+  {
+    id: "u1",
+    username: "admin",
+    role: "ADMIN" as const,
+    tenantId: "t1",
+    isPlatformAdmin: false,
+    deactivatedAt: null as Date | null,
+  },
+];
 vi.mock("@/lib/db", () => ({
   prisma: {
     session: {
@@ -51,7 +60,7 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-import { createSession, getSessionUser, destroySession, requireSession, requireAdmin, requirePlatformAdmin } from "@/lib/auth/session";
+import { createSession, getSessionUser, destroySession, requireSession, requirePlatformAdmin } from "@/lib/auth/session";
 import { AppError } from "@/lib/http/problem";
 
 const COOKIE = "__Host-trexure_session";
@@ -96,12 +105,20 @@ describe("session", () => {
     await expect(requireSession()).rejects.toBeInstanceOf(AppError);
   });
 
-  it("requireAdmin returns ADMIN users and 403s non-admins", async () => {
+  it("a deactivated member holds no session, even one minted earlier (#227)", async () => {
     await createSession("u1");
-    expect((await requireAdmin()).role).toBe("ADMIN");
-    users[0]!.role = "MEMBER" as any;
-    await expect(requireAdmin()).rejects.toMatchObject({ status: 403 });
-    users[0]!.role = "ADMIN" as any;
+    expect(await getSessionUser()).not.toBeNull();
+
+    users[0]!.deactivatedAt = new Date();
+    expect(await getSessionUser()).toBeNull();
+    // The row is dropped too — deactivation takes effect now, not at expiry.
+    expect(sessions).toHaveLength(0);
+    users[0]!.deactivatedAt = null;
+  });
+
+  it("never leaks deactivatedAt into the session user", async () => {
+    await createSession("u1");
+    expect(await getSessionUser()).not.toHaveProperty("deactivatedAt");
   });
 
   it("requirePlatformAdmin 403s a tenant ADMIN and allows only platform admins (#143 C1)", async () => {

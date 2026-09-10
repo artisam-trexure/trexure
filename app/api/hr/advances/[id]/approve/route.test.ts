@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { AppError } from "@/lib/http/problem";
 
 const h = vi.hoisted(() => ({
-  requireAdmin: vi.fn(),
+  requireSession: vi.fn(),
   assertCsrf: vi.fn(),
   approveAdvance: vi.fn(),
   markAdvanceDisbursed: vi.fn(),
@@ -12,7 +12,7 @@ const h = vi.hoisted(() => ({
   env: { ENABLE_POOL_RAIL: true },
 }));
 
-vi.mock("@/lib/auth/session", () => ({ requireAdmin: h.requireAdmin }));
+vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession }));
 vi.mock("@/lib/auth/csrf", () => ({ assertCsrf: h.assertCsrf }));
 vi.mock("@/lib/hr/advances", () => ({ approveAdvance: h.approveAdvance, markAdvanceDisbursed: h.markAdvanceDisbursed }));
 vi.mock("@/lib/hr/employees", () => ({ getEmployee: h.getEmployee }));
@@ -28,7 +28,7 @@ const req = () => new Request("http://localhost:3000/api/hr/advances/adv_1/appro
 beforeEach(() => {
   vi.clearAllMocks();
   h.env.ENABLE_POOL_RAIL = true;
-  h.requireAdmin.mockResolvedValue({ id: "u1", tenantId: "t1" });
+  h.requireSession.mockResolvedValue({ id: "u1", tenantId: "t1", role: "ADMIN" });
   h.approveAdvance.mockResolvedValue({ id: "adv_1", employeeId: "emp_1", amount: "3" });
   h.getEmployee.mockResolvedValue({ name: "Maria", email: "maria@x.test" });
   h.markAdvanceDisbursed.mockResolvedValue({ id: "adv_1", status: "DISBURSED" });

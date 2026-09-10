@@ -2,7 +2,8 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
-import { requireAdmin } from "@/lib/auth/session";
+import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { approveConversion, markConversionDisbursed } from "@/lib/hr/conversions";
 import { getEmployee } from "@/lib/hr/employees";
@@ -28,7 +29,7 @@ const clientIp = (req: Request) => req.headers.get("x-forwarded-for")?.split(","
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAdmin();
+    const session = requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
     if (!env.ENABLE_POOL_RAIL) {
       return problem(503, "Payout rail disabled", "The pool payout rail is disabled; conversions cannot be paid out here.");

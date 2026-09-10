@@ -6,6 +6,8 @@ import type { JSX } from "react";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
+import { hasRole, FINANCE_ROLES, HR_ROLES, TEAM_ROLES, ROLE_LABELS } from "@/lib/auth/roles";
+import type { Role } from "@/lib/generated/prisma/client";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: "dashboard" },
@@ -25,7 +27,7 @@ export function Sidebar({
   onLogout,
 }: {
   username: string;
-  role: "ADMIN" | "MEMBER";
+  role: Role;
   newPaymentsEnabled: boolean;
   poolRailEnabled?: boolean;
   yieldEnabled?: boolean;
@@ -115,7 +117,7 @@ export function Sidebar({
             Batch payments
           </Link>
         )}
-        {role === "ADMIN" && yieldEnabled && (
+        {hasRole({ role }, FINANCE_ROLES) && yieldEnabled && (
           <Link
             href={"/yield" as Route}
             onClick={onNavigate}
@@ -130,7 +132,7 @@ export function Sidebar({
             Treasury Yield
           </Link>
         )}
-        {role === "ADMIN" && (
+        {hasRole({ role }, FINANCE_ROLES) && (
           <Link
             href={"/reports" as Route}
             onClick={onNavigate}
@@ -145,7 +147,7 @@ export function Sidebar({
             Reports
           </Link>
         )}
-        {role === "ADMIN" && (
+        {hasRole({ role }, HR_ROLES) && (
           <Link
             href={"/employees" as Route}
             onClick={onNavigate}
@@ -160,7 +162,7 @@ export function Sidebar({
             Employees
           </Link>
         )}
-        {role === "ADMIN" && (
+        {hasRole({ role }, TEAM_ROLES) && (
           <Link
             href={"/admin" as Route}
             onClick={onNavigate}
@@ -179,7 +181,7 @@ export function Sidebar({
       <div className="px-4 py-4 border-t border-outline-variant flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-body-sm font-medium text-on-surface truncate">{username}</p>
-          <p className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{role}</p>
+          <p className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{ROLE_LABELS[role]}</p>
         </div>
         {onLogout && (
           <form action={onLogout}>

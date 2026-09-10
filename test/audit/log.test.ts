@@ -10,9 +10,9 @@ describe("recordAudit", () => {
   beforeEach(() => create.mockClear());
 
   it("persists an audit row with action + metadata", async () => {
-    await recordAudit({ action: "admin.user.create", tenantId: "t_1", userId: "u_1", target: "u_2", metadata: { role: "MEMBER" } });
+    await recordAudit({ action: "admin.user.create", tenantId: "t_1", userId: "u_1", target: "u_2", metadata: { role: "VIEWER" } });
     expect(create).toHaveBeenCalledWith({
-      data: { action: "admin.user.create", tenantId: "t_1", userId: "u_1", target: "u_2", metadata: { role: "MEMBER" }, ip: null },
+      data: { action: "admin.user.create", tenantId: "t_1", userId: "u_1", target: "u_2", metadata: { role: "VIEWER" }, ip: null },
     });
   });
 

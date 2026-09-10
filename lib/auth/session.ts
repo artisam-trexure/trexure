@@ -4,11 +4,12 @@ import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/http/problem";
+import type { Role } from "@/lib/generated/prisma/client";
 
 export type SessionUser = {
   id: string;
   username: string;
-  role: "ADMIN" | "MEMBER";
+  role: Role;
   tenantId: string;
   // Platform-operator flag (#143 C1). `role` is a per-tenant role; this is the
   // cross-tenant boundary that gates the /admin platform console.
@@ -48,9 +49,22 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
   const session = await prisma.session.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { user: { select: { id: true, username: true, role: true, tenantId: true, isPlatformAdmin: true } } },
+    include: {
+      user: {
+        select: {
+          id: true, username: true, role: true, tenantId: true, isPlatformAdmin: true, deactivatedAt: true,
+        },
+      },
+    },
   });
   if (!session) return null;
+
+  // Deactivated members (#227) hold no session, even one minted before the
+  // deactivation — fail closed and drop the row.
+  if (session.user.deactivatedAt) {
+    await prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
+    return null;
+  }
 
   const now = Date.now();
   const absoluteExpiry = session.createdAt.getTime() + ABSOLUTE_TTL_MS;
@@ -67,7 +81,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     await prisma.session.update({ where: { id: session.id }, data: { expiresAt: new Date(renewed) } });
   }
 
-  return session.user as SessionUser;
+  const { deactivatedAt: _deactivatedAt, ...user } = session.user;
+  return user;
 }
 
 export async function destroySession(): Promise<void> {
@@ -85,16 +100,10 @@ export async function requireSession(): Promise<SessionUser> {
   return user;
 }
 
-export async function requireAdmin(): Promise<SessionUser> {
-  const user = await requireSession();
-  if (user.role !== "ADMIN") throw new AppError(403, "Forbidden", "Administrator role required.");
-  return user;
-}
-
-// Platform-operator gate (#143 C1). Distinct from requireAdmin (a per-tenant
-// role): only a platform admin may reach cross-tenant surfaces such as the
-// /admin console — enumerate every tenant, create users in any tenant, read
-// the global webhook/audit logs. requireAdmin alone is NOT sufficient there,
+// Platform-operator gate (#143 C1). Distinct from the tenant roles in
+// lib/auth/roles.ts: only a platform admin may reach cross-tenant surfaces such
+// as the /admin console — enumerate every tenant, create users in any tenant,
+// read the global webhook/audit logs. A tenant ADMIN is NOT sufficient there,
 // because self-signup makes every user an ADMIN of its own tenant.
 export async function requirePlatformAdmin(): Promise<SessionUser> {
   const user = await requireSession();

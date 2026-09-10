@@ -10,7 +10,7 @@ const labelCls = "block text-label-mono uppercase tracking-widest font-bold text
 
 export function CreateUserForm({ tenants, csrfToken }: { tenants: Array<{ id: string; name: string }>; csrfToken: string }) {
   const router = useRouter();
-  const [form, setForm] = useState({ username: "", password: "", role: "MEMBER", tenantId: tenants[0]?.id ?? "" });
+  const [form, setForm] = useState({ username: "", password: "", role: "VIEWER", tenantId: tenants[0]?.id ?? "" });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -25,7 +25,7 @@ export function CreateUserForm({ tenants, csrfToken }: { tenants: Array<{ id: st
       });
       if (res.status === 201) {
         setMsg({ ok: true, text: "User created." });
-        setForm({ username: "", password: "", role: "MEMBER", tenantId: tenants[0]?.id ?? "" });
+        setForm({ username: "", password: "", role: "VIEWER", tenantId: tenants[0]?.id ?? "" });
         router.refresh();
       } else {
         const p = await res.json().catch(() => ({}));
@@ -50,7 +50,9 @@ export function CreateUserForm({ tenants, csrfToken }: { tenants: Array<{ id: st
         <div>
           <label htmlFor="role" className={labelCls}>Role</label>
           <select id="role" className={inputCls} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-            <option value="MEMBER">MEMBER</option>
+            <option value="FINANCE">FINANCE</option>
+            <option value="HR">HR</option>
+            <option value="VIEWER">VIEWER</option>
             <option value="ADMIN">ADMIN</option>
           </select>
         </div>

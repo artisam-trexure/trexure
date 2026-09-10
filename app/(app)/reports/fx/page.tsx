@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { parseDateRange, toDateInput, rangeLabel } from "@/lib/reports/scope";
 import { buildFxSummary } from "@/lib/reports/fx";
 import { Icon } from "@/components/ui/Icon";
@@ -34,7 +35,7 @@ export default async function FxPage({
 }): Promise<JSX.Element> {
   // Treasury/tax data — ADMIN only, matching the rest of /reports.
   const user = await requireSession();
-  if (user.role !== "ADMIN") notFound();
+  if (!hasRole(user, FINANCE_ROLES)) notFound();
 
   const sp = await searchParams;
   const range = parseDateRange(sp.from ?? null, sp.to ?? null);

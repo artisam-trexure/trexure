@@ -30,7 +30,7 @@ function jsonReq(body: unknown): Request {
 describe("POST /api/pool/withdraw", () => {
   beforeEach(() => {
     envMock.ENABLE_POOL_RAIL = true;
-    requireSession.mockReset().mockResolvedValue({ id: "u1", tenantId: "t1", role: "MEMBER" });
+    requireSession.mockReset().mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER" });
     assertCsrf.mockReset();
     createPoolWithdraw.mockReset().mockResolvedValue({
       txHash: "beefcafe",

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireSession } from "../../../lib/auth/session";
+import { hasRole, TEAM_ROLES } from "../../../lib/auth/roles";
 import { getSettingsView } from "../../../lib/settings/load";
 import { ViewKeyForm } from "./_components/view-key-form";
 import { AnchorConfigForm } from "./_components/anchor-config-form";
@@ -15,12 +16,22 @@ export default async function SettingsPage() {
     <main className="p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
       <div className="flex items-center justify-between">
         <h1 className="font-geist text-headline-lg text-on-surface">Settings</h1>
+        <div className="flex gap-3">
+        {hasRole(user, TEAM_ROLES) && (
+          <Link
+            href="/settings/team"
+            className="bg-surface border border-primary/20 text-primary rounded-lg font-bold px-6 py-2.5 hover:bg-primary hover:text-on-primary active:scale-95 transition-all"
+          >
+            Team
+          </Link>
+        )}
         <Link
           href="/settings/api-keys"
           className="bg-surface border border-primary/20 text-primary rounded-lg font-bold px-6 py-2.5 hover:bg-primary hover:text-on-primary active:scale-95 transition-all"
         >
           Manage API Keys
         </Link>
+        </div>
       </div>
 
       <ViewKeyForm hasViewKey={view.hasViewKey} fingerprint={view.viewKeyFingerprint} />

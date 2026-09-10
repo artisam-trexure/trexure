@@ -35,7 +35,7 @@ describe("POST /api/keys", () => {
     assertCsrf.mockReset();
     apiKeyCreate.mockReset();
     auditCreate.mockReset();
-    requireSession.mockResolvedValue({ id: "u1", tenantId: "tenant_1", role: "MEMBER" });
+    requireSession.mockResolvedValue({ id: "u1", tenantId: "tenant_1", role: "VIEWER" });
     apiKeyCreate.mockResolvedValue({ id: "key_1", name: "CI", createdAt: new Date("2026-06-30T00:00:00Z") });
   });
 

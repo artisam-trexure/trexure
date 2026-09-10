@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 // requireSession resolves to a Tenant-A admin without touching cookies/DB sessions.
 const SESSION_USER = { id: "iso-user-a", username: "iso-a", role: "ADMIN", tenantId: "" } as {
-  id: string; username: string; role: "ADMIN" | "MEMBER"; tenantId: string;
+  id: string; username: string; role: "ADMIN" | "VIEWER"; tenantId: string;
 };
 vi.mock("@/lib/auth/session", () => ({
   requireSession: async () => SESSION_USER,
@@ -37,8 +37,27 @@ beforeAll(async () => {
     },
   });
 
-  // One payroll run (with a line) per tenant — #228.
+  // One admin + one pending invitation per tenant (#227), and one payroll run
+  // with a line per tenant (#228).
   for (const [tenantId, tag] of [[tenantA, "A"], [tenantB, "B"]] as const) {
+    const admin = await prisma.user.create({
+      data: {
+        tenantId,
+        username: `iso-admin-${tag}-${Date.now()}`,
+        passwordHash: "x",
+        role: "ADMIN",
+      },
+    });
+    await prisma.invitation.create({
+      data: {
+        tenantId,
+        email: `invite-${tag.toLowerCase()}@iso.test`,
+        role: "FINANCE",
+        tokenHash: `iso-hash-${tag}-${Date.now()}`,
+        expiresAt: new Date(Date.now() + 86_400_000),
+        invitedByUserId: admin.id,
+      },
+    });
     await prisma.payrollRun.create({
       data: {
         id: `iso-run-${tag}-${Date.now()}`,
@@ -62,7 +81,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await prisma.invitation.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.payrollRun.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
+  await prisma.user.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.payment.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.tenant.deleteMany({ where: { id: { in: [tenantA, tenantB] } } });
   await prisma.$disconnect();
@@ -84,6 +105,44 @@ describe("tenant isolation under a session context", () => {
     const bPayment = await prisma.payment.findFirst({ where: { tenantId: tenantB } });
     const leaked = await db.payment.findFirst({ where: { id: bPayment!.id } });
     expect(leaked).toBeNull();
+  });
+
+  it("a Tenant-A session can only see Tenant-A invitations", async () => {
+    const user = await requireSession();
+    const db = forTenant(user.tenantId);
+
+    const invites = await db.invitation.findMany();
+    expect(invites.length).toBe(1);
+    expect(invites[0]!.tenantId).toBe(tenantA);
+    expect(invites[0]!.email).toBe("invite-a@iso.test");
+  });
+
+  it("a Tenant-A session cannot fetch or revoke a Tenant-B invitation by id", async () => {
+    const user = await requireSession();
+    const db = forTenant(user.tenantId);
+    const bInvite = await prisma.invitation.findFirst({ where: { tenantId: tenantB } });
+
+    expect(await db.invitation.findFirst({ where: { id: bInvite!.id } })).toBeNull();
+
+    const revoked = await db.invitation.updateMany({
+      where: { id: bInvite!.id },
+      data: { revokedAt: new Date() },
+    });
+    expect(revoked.count).toBe(0);
+
+    const still = await prisma.invitation.findUnique({
+      where: { id: bInvite!.id },
+      select: { revokedAt: true },
+    });
+    expect(still!.revokedAt).toBeNull();
+  });
+
+  it("an invitation's raw token is never stored — only its hash", async () => {
+    const rows = await prisma.invitation.findMany({ where: { tenantId: tenantA } });
+    for (const row of rows) {
+      expect(row).not.toHaveProperty("token");
+      expect(row.tokenHash).toBeTruthy();
+    }
   });
 
   it("a Tenant-A session can only read Tenant-A payroll runs and lines", async () => {

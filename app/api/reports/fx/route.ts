@@ -1,4 +1,5 @@
-import { requireAdmin } from "@/lib/auth/session";
+import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { recordAudit } from "@/lib/audit/log";
 import { problem, AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request): Promise<Response> {
   try {
-    const admin = await requireAdmin();
+    const admin = requireRole(await requireSession(), FINANCE_ROLES);
 
     const url = new URL(req.url);
     const format = url.searchParams.get("format") === "pdf" ? "pdf" : "csv";

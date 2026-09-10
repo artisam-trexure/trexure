@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { parseDateRange, toDateInput, rangeLabel } from "@/lib/reports/scope";
 import { buildPayrollRegister } from "@/lib/reports/payroll";
 import { buildPayrollFlow } from "@/lib/reports/payroll-flow";
@@ -36,7 +37,7 @@ export default async function PayrollPage({
 }): Promise<JSX.Element> {
   // Payroll registers are financial data — ADMIN only, matching the rest of /reports.
   const user = await requireSession();
-  if (user.role !== "ADMIN") notFound();
+  if (!hasRole(user, FINANCE_ROLES)) notFound();
 
   const sp = await searchParams;
   const batchId = sp.batchId?.trim() || null;

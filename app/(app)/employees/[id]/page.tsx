@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, HR_ROLES } from "@/lib/auth/roles";
 import { getEmployee, type PackageView } from "@/lib/hr/employees";
 import { listConvertibleItems, listConversions } from "@/lib/hr/conversions";
 import { computeEligibility, listAdvances } from "@/lib/hr/advances";
@@ -68,7 +69,7 @@ export default async function EmployeeDetailPage({
   params: Promise<{ id: string }>;
 }): Promise<JSX.Element> {
   const user = await requireSession();
-  if (user.role !== "ADMIN") notFound();
+  if (!hasRole(user, HR_ROLES)) notFound();
 
   const { id } = await params;
   const employee = await getEmployee(user.tenantId, id);

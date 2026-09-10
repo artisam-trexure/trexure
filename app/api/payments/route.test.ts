@@ -58,7 +58,7 @@ beforeEach(() => {
 
 describe("POST /api/payments — dual auth", () => {
   it("creates for a session user (CSRF-gated), scoped to their tenant", async () => {
-    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "MEMBER", username: "a" });
+    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER", username: "a" });
     const res = await POST(postReq());
     expect(res.status).toBe(201);
     expect(h.assertCsrf).toHaveBeenCalledOnce();
@@ -96,7 +96,7 @@ describe("POST /api/payments — dual auth", () => {
 
 describe("GET /api/payments — dual auth", () => {
   it("lists for a session user", async () => {
-    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "MEMBER", username: "a" });
+    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER", username: "a" });
     const res = await GET(new Request("http://x/api/payments"));
     expect(res.status).toBe(200);
     expect(h.listPayments).toHaveBeenCalledWith("t1", expect.any(Object));

@@ -2,7 +2,8 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
-import { requireSession, requireAdmin } from "@/lib/auth/session";
+import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { requestAdvance, listAdvances, advanceRequestInput } from "@/lib/hr/advances";
 import { problem, AppError } from "@/lib/http/problem";
@@ -28,7 +29,7 @@ export async function GET(req: Request) {
 /** Request a salary advance within the employee's eligible limit. ADMIN only. */
 export async function POST(req: Request) {
   try {
-    const session = await requireAdmin();
+    const session = requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
     const parsed = advanceRequestInput.safeParse(await req.json());
     if (!parsed.success) {

@@ -1,13 +1,14 @@
 "use server";
 import "server-only";
 
-import { requireAdmin } from "../auth/session";
+import { requireSession } from "../auth/session";
+import { requireRole, FINANCE_ROLES } from "../auth/roles";
 import { recordAudit } from "../audit/log";
 import { AppError } from "../http/problem";
 import { saveYieldConfig } from "./config";
 
 /**
- * Treasury Float Yield (#161 P5) — settings server action. ADMIN-gated; tenantId
+ * Treasury Float Yield (#161 P5) — settings server action. ADMIN/FINANCE-gated; tenantId
  * always comes from the session, never the form. Validation (non-negative amounts,
  * feeBps 0–10000) lives in `saveYieldConfig`, which throws AppError(422).
  */
@@ -19,7 +20,7 @@ export async function saveYieldConfigAction(
   formData: FormData,
 ): Promise<YieldActionResult> {
   try {
-    const user = await requireAdmin();
+    const user = requireRole(await requireSession(), FINANCE_ROLES);
 
     const config = await saveYieldConfig(user.tenantId, {
       enabled: formData.get("enabled") === "on",

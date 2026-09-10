@@ -1,4 +1,5 @@
-import { requireAdmin } from "@/lib/auth/session";
+import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { enforceRateLimit } from "@/lib/auth/rate-limit";
 import { problem, AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
@@ -24,7 +25,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: Request): Promise<Response> {
   try {
-    const admin = await requireAdmin();
+    const admin = requireRole(await requireSession(), FINANCE_ROLES);
 
     // Decrypting under the tenant view key is sensitive and this is a GET (a
     // download link, so the double-submit CSRF token can't ride it). Reject an

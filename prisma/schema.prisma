@@ -7,9 +7,17 @@ datasource db {
   provider = "postgresql"
 }
 
+// Tenant roles (#227). ADMIN owns the workspace and the team; FINANCE moves
+// money and reads the reports; HR manages people and compensation; VIEWER is
+// read-only. `MEMBER` (the old ambiguous middle role) was migrated to VIEWER —
+// the safest mapping, since MEMBER never implied write intent.
+// NOT to be confused with `User.isPlatformAdmin`, the cross-tenant
+// platform-operator boundary that self-signup can never grant.
 enum Role {
   ADMIN
-  MEMBER
+  FINANCE
+  HR
+  VIEWER
 }
 
 // How a batch disbursement is paid out to its receiver (P1: schema only;
@@ -109,6 +117,7 @@ model Tenant {
   yieldConfig    YieldConfig?
   yieldPositions YieldPosition[]
   webhookEndpoints WebhookEndpoint[]
+  invitations    Invitation[]
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 }
@@ -119,14 +128,18 @@ model User {
   tenant         Tenant         @relation(fields: [tenantId], references: [id])
   username       String         @unique
   passwordHash   String // argon2id; NEVER plaintext
-  role           Role           @default(MEMBER)
+  role           Role           @default(VIEWER)
   // Platform-operator boundary (#143 C1). `role` is a TENANT role — every
   // self-signup becomes ADMIN of its own workspace. Cross-tenant operator
   // surfaces (the /admin console) require this flag, which self-signup never
   // grants; only the seeded HQ operator (or another platform admin) has it.
   isPlatformAdmin Boolean       @default(false)
+  // Deactivated members keep their row (audit trail intact) but can no longer
+  // hold a session — getSessionUser() rejects them and login refuses (#227).
+  deactivatedAt  DateTime?
   sessions       Session[]
   createdBatches PaymentBatch[]
+  sentInvitations Invitation[]  @relation("InvitationInvitedBy")
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -639,6 +652,39 @@ model YieldPosition {
   updatedAt      DateTime    @updatedAt
 
   @@index([tenantId, status])
+}
+
+// --- Team invitations (#227) ----------------------------------------------
+// Adding a colleague to an EXISTING workspace. Self-signup always provisions a
+// brand-new tenant (`provisionTenant`), so without this there is no way to work
+// as a team except sharing one password.
+//
+// The emailed token is the credential and is stored ONLY as its sha256 — the
+// same shape already proven by `ClaimLink` (lib/receiver/claim-link.ts):
+// hash lookup, hard expiry, single use (`acceptedAt`).
+model Invitation {
+  id        String @id @default(cuid())
+  tenantId  String
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email     String
+  role      Role   @default(VIEWER)
+  tokenHash String @unique // sha256(rawToken); the token itself is never stored
+
+  expiresAt  DateTime
+  acceptedAt DateTime? // single-use: set on accept, checked on every redeem
+
+  invitedByUserId String
+  invitedBy       User   @relation("InvitationInvitedBy", fields: [invitedByUserId], references: [id])
+
+  // Set when the invite is redeemed, so /settings/team can show who it became.
+  acceptedUserId String?
+
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([tenantId, createdAt])
+  @@index([email])
 }
 
 // --- Payroll runs (#228) ---------------------------------------------------

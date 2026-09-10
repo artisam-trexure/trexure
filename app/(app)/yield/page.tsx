@@ -3,6 +3,7 @@ import type { JSX } from "react";
 import { notFound } from "next/navigation";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { env } from "@/lib/env";
 import { loadYieldDashboard } from "@/lib/yield/dashboard";
 import { KpiStat } from "@/components/ui/KpiStat";
@@ -16,7 +17,7 @@ export default async function YieldPage(): Promise<JSX.Element> {
   // only, consistent with /reports + the pool rail gating.
   if (!env.ENABLE_YIELD) notFound();
   const user = await requireSession();
-  if (user.role !== "ADMIN") notFound();
+  if (!hasRole(user, FINANCE_ROLES)) notFound();
 
   const dash = await loadYieldDashboard(user.tenantId);
 

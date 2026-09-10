@@ -24,14 +24,14 @@ function req(body: unknown) {
     body: JSON.stringify(body),
   });
 }
-const valid = { username: "bob", password: "correct-horse-battery", role: "MEMBER", tenantId: "ckv1tenantid000000000000" };
+const valid = { username: "bob", password: "correct-horse-battery", role: "VIEWER", tenantId: "ckv1tenantid000000000000" };
 
 describe("POST /api/admin/users", () => {
   beforeEach(() => {
     requirePlatformAdmin.mockReset().mockResolvedValue({ id: "u_admin", role: "ADMIN", isPlatformAdmin: true });
     assertCsrf.mockReset();
     hashPassword.mockReset().mockResolvedValue("$argon2id$v=19$m=...$hash");
-    create.mockReset().mockResolvedValue({ id: "u_new", username: "bob", role: "MEMBER", tenantId: valid.tenantId, passwordHash: "$argon2id$..." });
+    create.mockReset().mockResolvedValue({ id: "u_new", username: "bob", role: "VIEWER", tenantId: valid.tenantId, passwordHash: "$argon2id$..." });
     recordAudit.mockClear();
   });
 
@@ -48,7 +48,7 @@ describe("POST /api/admin/users", () => {
   it("never leaks passwordHash in the response body", async () => {
     const res = await POST(req(valid));
     const body = await res.json();
-    expect(body.user).toMatchObject({ id: "u_new", username: "bob", role: "MEMBER", tenantId: valid.tenantId });
+    expect(body.user).toMatchObject({ id: "u_new", username: "bob", role: "VIEWER", tenantId: valid.tenantId });
     expect(body.user).not.toHaveProperty("passwordHash");
   });
 

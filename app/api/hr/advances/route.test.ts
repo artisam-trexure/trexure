@@ -5,13 +5,12 @@ vi.mock("server-only", () => ({}));
 
 const h = vi.hoisted(() => ({
   requireSession: vi.fn(),
-  requireAdmin: vi.fn(),
   assertCsrf: vi.fn(),
   requestAdvance: vi.fn(),
   listAdvances: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession, requireAdmin: h.requireAdmin }));
+vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession }));
 vi.mock("@/lib/auth/csrf", () => ({ assertCsrf: h.assertCsrf }));
 vi.mock("@/lib/hr/advances", async () => {
   const actual = await vi.importActual<typeof import("@/lib/hr/advances")>("@/lib/hr/advances");
@@ -22,7 +21,8 @@ vi.mock("@/lib/log", () => ({ logger: { error: vi.fn() } }));
 import { GET, POST } from "./route";
 
 const ADMIN = { id: "u_admin", username: "admin", role: "ADMIN" as const, tenantId: "t1" };
-const MEMBER = { id: "u_member", username: "member", role: "MEMBER" as const, tenantId: "t1" };
+const VIEWER = { ...ADMIN, id: "u_viewer", username: "viewer", role: "VIEWER" as const };
+const MEMBER = { id: "u_member", username: "member", role: "VIEWER" as const, tenantId: "t1" };
 const post = (body: unknown) =>
   new Request("http://localhost/api/hr/advances", { method: "POST", body: JSON.stringify(body) });
 
@@ -44,19 +44,19 @@ describe("GET /api/hr/advances", () => {
 
 describe("POST /api/hr/advances", () => {
   it("403s a non-admin and never requests", async () => {
-    h.requireAdmin.mockRejectedValue(new AppError(403, "Forbidden", "Administrator role required."));
+    h.requireSession.mockResolvedValue(VIEWER);
     const res = await POST(post({ employeeId: "e1", amount: "100" }));
     expect(res.status).toBe(403);
     expect(h.requestAdvance).not.toHaveBeenCalled();
   });
   it("400s a non-positive amount", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     const res = await POST(post({ employeeId: "e1", amount: "0" }));
     expect(res.status).toBe(400);
     expect(h.requestAdvance).not.toHaveBeenCalled();
   });
   it("requests for an admin and returns 201", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     h.requestAdvance.mockResolvedValue({ id: "a1", status: "REQUESTED" });
     const res = await POST(post({ employeeId: "e1", amount: "100" }));
     expect(res.status).toBe(201);

@@ -6,6 +6,7 @@ import type { JSX, ReactNode } from "react";
 import { Sidebar } from "./Sidebar";
 import { Logo } from "@/components/ui/Logo";
 import { Icon } from "@/components/ui/Icon";
+import type { Role } from "@/lib/generated/prisma/client";
 
 /**
  * Responsive tenant shell (#115). Desktop (md+) keeps the original static
@@ -23,7 +24,7 @@ export function AppShell({
   children,
 }: {
   username: string;
-  role: "ADMIN" | "MEMBER";
+  role: Role;
   newPaymentsEnabled: boolean;
   poolRailEnabled: boolean;
   yieldEnabled: boolean;

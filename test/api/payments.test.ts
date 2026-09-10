@@ -34,7 +34,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   idemStore.clear();
   envMock.ENABLE_NEW_PAYMENTS = true;
-  getSessionUser.mockResolvedValue({ id: "u1", username: "a", role: "MEMBER", tenantId: "t1" });
+  getSessionUser.mockResolvedValue({ id: "u1", username: "a", role: "VIEWER", tenantId: "t1" });
   enforceRateLimit.mockResolvedValue(null); // allowed (session path doesn't call it, but keep it safe)
 });
 

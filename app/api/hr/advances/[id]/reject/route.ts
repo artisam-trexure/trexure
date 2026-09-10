@@ -2,7 +2,8 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
-import { requireAdmin } from "@/lib/auth/session";
+import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { rejectAdvance } from "@/lib/hr/advances";
 import { problem, AppError } from "@/lib/http/problem";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 /** Reject a not-yet-disbursed advance. ADMIN only. */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAdmin();
+    const session = requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
     const { id } = await ctx.params;
     const advance = await rejectAdvance(session.tenantId, id);

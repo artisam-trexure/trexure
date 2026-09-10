@@ -246,7 +246,7 @@ async function main() {
   );
   console.log("Demo logins (see docs/demo/demo-credentials.md):");
   console.log(`  ADMIN  ${username} / <SEED_ADMIN_PASSWORD>`);
-  console.log(`  MEMBER ${MEMBER_USERNAME} / ${MEMBER_PASSWORD}`);
+  console.log(`  VIEWER ${MEMBER_USERNAME} / ${MEMBER_PASSWORD}`);
   for (const r of RECEIVERS) console.log(`  RECEIVER ${r.email} / ${r.password}`);
 }
 
@@ -292,8 +292,8 @@ async function seedRichDemo(ctx: { tenantId: string; adminUserId: string; viewKe
   const memberHash = await argon2.hash(MEMBER_PASSWORD, { type: argon2.argon2id });
   await prisma.user.upsert({
     where: { username: MEMBER_USERNAME },
-    update: { role: "MEMBER", tenantId, passwordHash: memberHash },
-    create: { username: MEMBER_USERNAME, role: "MEMBER", tenantId, passwordHash: memberHash },
+    update: { role: "VIEWER", tenantId, passwordHash: memberHash },
+    create: { username: MEMBER_USERNAME, role: "VIEWER", tenantId, passwordHash: memberHash },
   });
 
   const receiverIds: Record<string, string> = {};

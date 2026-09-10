@@ -6,6 +6,7 @@ import type { Route } from "next";
 import Link from "next/link";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { env } from "@/lib/env";
 import { parseDateRange, toDateInput, rangeLabel } from "@/lib/reports/scope";
 import { buildReconciliationStatement } from "@/lib/reports/reconciliation";
@@ -31,7 +32,7 @@ export default async function ReportsPage({
   // Reports are sensitive financial data — ADMIN only. To a non-admin the area
   // simply does not exist (404), consistent with the pool rail's gating.
   const user = await requireSession();
-  if (user.role !== "ADMIN") notFound();
+  if (!hasRole(user, FINANCE_ROLES)) notFound();
 
   const sp = await searchParams;
   const range = parseDateRange(sp.from ?? null, sp.to ?? null);

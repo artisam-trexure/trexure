@@ -32,6 +32,7 @@ const DIRECT_TENANT_MODELS = new Set([
   "YieldConfig",
   "YieldPosition",
   "WebhookEndpoint",
+  "Invitation",
   "PayrollRun",
   "PayrollRunLine",
 ]);

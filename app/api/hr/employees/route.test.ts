@@ -5,13 +5,12 @@ vi.mock("server-only", () => ({}));
 
 const h = vi.hoisted(() => ({
   requireSession: vi.fn(),
-  requireAdmin: vi.fn(),
   assertCsrf: vi.fn(),
   listEmployees: vi.fn(),
   onboardEmployee: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession, requireAdmin: h.requireAdmin }));
+vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession }));
 vi.mock("@/lib/auth/csrf", () => ({ assertCsrf: h.assertCsrf }));
 vi.mock("@/lib/hr/employees", async () => {
   const actual = await vi.importActual<typeof import("@/lib/hr/employees")>("@/lib/hr/employees");
@@ -22,7 +21,8 @@ vi.mock("@/lib/log", () => ({ logger: { error: vi.fn() } }));
 import { GET, POST } from "./route";
 
 const ADMIN = { id: "u_admin", username: "admin", role: "ADMIN" as const, tenantId: "t1" };
-const MEMBER = { id: "u_member", username: "member", role: "MEMBER" as const, tenantId: "t1" };
+const VIEWER = { ...ADMIN, id: "u_viewer", username: "viewer", role: "VIEWER" as const };
+const MEMBER = { id: "u_member", username: "member", role: "VIEWER" as const, tenantId: "t1" };
 
 function post(body: unknown): Request {
   return new Request("http://localhost/api/hr/employees", { method: "POST", body: JSON.stringify(body) });
@@ -55,21 +55,21 @@ describe("GET /api/hr/employees", () => {
 
 describe("POST /api/hr/employees", () => {
   it("rejects a non-admin with 403 and never onboards", async () => {
-    h.requireAdmin.mockRejectedValue(new AppError(403, "Forbidden", "Administrator role required."));
+    h.requireSession.mockResolvedValue(VIEWER);
     const res = await POST(post(validOnboard));
     expect(res.status).toBe(403);
     expect(h.onboardEmployee).not.toHaveBeenCalled();
   });
 
   it("400s on invalid input (no package items) without calling the service", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     const res = await POST(post({ name: "X", email: "x@y.z", package: { items: [] } }));
     expect(res.status).toBe(400);
     expect(h.onboardEmployee).not.toHaveBeenCalled();
   });
 
   it("onboards for an admin and returns 201", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     h.onboardEmployee.mockResolvedValue({ id: "e1", name: "Maria" });
     const res = await POST(post(validOnboard));
     expect(res.status).toBe(201);

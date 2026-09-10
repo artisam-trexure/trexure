@@ -4,14 +4,14 @@ import { AppError } from "@/lib/http/problem";
 vi.mock("server-only", () => ({}));
 
 const h = vi.hoisted(() => ({
-  requireAdmin: vi.fn(),
+  requireSession: vi.fn(),
   recordAudit: vi.fn().mockResolvedValue(undefined),
   buildYieldAttribution: vi.fn(),
   yieldAttributionToCsv: vi.fn(() => "CSV_BODY"),
   yieldAttributionToPdf: vi.fn(async () => Buffer.from("%PDF-1.7 fake-report")),
 }));
 
-vi.mock("@/lib/auth/session", () => ({ requireAdmin: h.requireAdmin }));
+vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession }));
 vi.mock("@/lib/audit/log", () => ({ recordAudit: h.recordAudit }));
 vi.mock("@/lib/reports/yield-attribution", () => ({
   buildYieldAttribution: h.buildYieldAttribution,
@@ -22,6 +22,7 @@ vi.mock("@/lib/reports/yield-attribution", () => ({
 import { GET } from "./route";
 
 const ADMIN = { id: "u_admin", username: "admin", role: "ADMIN" as const, tenantId: "t1" };
+const VIEWER = { ...ADMIN, id: "u_viewer", username: "viewer", role: "VIEWER" as const };
 const REPORT = { totals: { positionCount: 3 } };
 
 function req(qs: string): Request {
@@ -35,7 +36,7 @@ beforeEach(() => {
 
 describe("GET /api/reports/yield", () => {
   it("rejects a non-admin with 403 and never builds the report", async () => {
-    h.requireAdmin.mockRejectedValue(new AppError(403, "Forbidden", "Administrator role required."));
+    h.requireSession.mockResolvedValue(VIEWER);
     const res = await GET(req("from=2026-07-01&to=2026-07-31"));
     expect(res.status).toBe(403);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
@@ -44,7 +45,7 @@ describe("GET /api/reports/yield", () => {
   });
 
   it("streams a tenant-scoped CSV for an admin and audit-logs the generation", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     const res = await GET(req("from=2026-07-01&to=2026-07-31&format=csv"));
 
     expect(res.status).toBe(200);
@@ -62,7 +63,7 @@ describe("GET /api/reports/yield", () => {
   });
 
   it("streams a PDF when format=pdf", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     const res = await GET(req("from=2026-07-01&to=2026-07-31&format=pdf"));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/pdf");

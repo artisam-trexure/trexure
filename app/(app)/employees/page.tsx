@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, HR_ROLES } from "@/lib/auth/roles";
 import { listEmployees } from "@/lib/hr/employees";
 import { Icon } from "@/components/ui/Icon";
 
@@ -23,7 +24,7 @@ function baseSalary(items: { type: string; amount: string | null; currency: stri
 
 export default async function EmployeesPage(): Promise<JSX.Element> {
   const user = await requireSession();
-  if (user.role !== "ADMIN") notFound();
+  if (!hasRole(user, HR_ROLES)) notFound();
 
   const employees = await listEmployees(user.tenantId);
 

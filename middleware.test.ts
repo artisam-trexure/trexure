@@ -39,6 +39,16 @@ describe("middleware", () => {
     expect(middleware(req("/api/auth/signup")).status).toBe(200);
   });
 
+  it("lets an emailed team invitation through with no session — the token is the credential (#227)", () => {
+    expect(middleware(req("/invite?t=abc")).status).toBe(200);
+    expect(middleware(req("/api/team/invitations/accept")).status).toBe(200);
+  });
+
+  it("still gates the rest of the team API behind a session", () => {
+    expect(middleware(req("/api/team/invitations")).status).toBe(401);
+    expect(middleware(req("/settings/team")).status).toBe(307);
+  });
+
   it("redirects an unauthenticated page request to /login", () => {
     const res = middleware(req("/payments"));
     expect(res.status).toBe(307);

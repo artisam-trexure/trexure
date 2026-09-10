@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { parseDateRange, toDateInput, rangeLabel } from "@/lib/reports/scope";
 import { previewDisclosureScope } from "@/lib/reports/disclosure";
 import { Icon } from "@/components/ui/Icon";
@@ -29,7 +30,7 @@ export default async function DisclosurePage({
   // Decrypting shielded payments is the most sensitive action in the app — ADMIN
   // only. To a non-admin the area does not exist (404), like the rest of /reports.
   const user = await requireSession();
-  if (user.role !== "ADMIN") notFound();
+  if (!hasRole(user, FINANCE_ROLES)) notFound();
 
   const sp = await searchParams;
   const counterparty = sp.counterparty?.trim() ?? "";

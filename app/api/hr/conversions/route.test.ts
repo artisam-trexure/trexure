@@ -5,13 +5,12 @@ vi.mock("server-only", () => ({}));
 
 const h = vi.hoisted(() => ({
   requireSession: vi.fn(),
-  requireAdmin: vi.fn(),
   assertCsrf: vi.fn(),
   requestConversion: vi.fn(),
   listConversions: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession, requireAdmin: h.requireAdmin }));
+vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession }));
 vi.mock("@/lib/auth/csrf", () => ({ assertCsrf: h.assertCsrf }));
 vi.mock("@/lib/hr/conversions", async () => {
   const actual = await vi.importActual<typeof import("@/lib/hr/conversions")>("@/lib/hr/conversions");
@@ -22,7 +21,8 @@ vi.mock("@/lib/log", () => ({ logger: { error: vi.fn() } }));
 import { GET, POST } from "./route";
 
 const ADMIN = { id: "u_admin", username: "admin", role: "ADMIN" as const, tenantId: "t1" };
-const MEMBER = { id: "u_member", username: "member", role: "MEMBER" as const, tenantId: "t1" };
+const VIEWER = { ...ADMIN, id: "u_viewer", username: "viewer", role: "VIEWER" as const };
+const MEMBER = { id: "u_member", username: "member", role: "VIEWER" as const, tenantId: "t1" };
 
 const post = (body: unknown) =>
   new Request("http://localhost/api/hr/conversions", { method: "POST", body: JSON.stringify(body) });
@@ -48,21 +48,21 @@ describe("GET /api/hr/conversions", () => {
 
 describe("POST /api/hr/conversions", () => {
   it("rejects a non-admin with 403 and never requests", async () => {
-    h.requireAdmin.mockRejectedValue(new AppError(403, "Forbidden", "Administrator role required."));
+    h.requireSession.mockResolvedValue(VIEWER);
     const res = await POST(post(valid));
     expect(res.status).toBe(403);
     expect(h.requestConversion).not.toHaveBeenCalled();
   });
 
   it("400s on invalid input (non-positive amount)", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     const res = await POST(post({ employeeId: "e1", packageItemId: "pi1", notionalAmount: "-5" }));
     expect(res.status).toBe(400);
     expect(h.requestConversion).not.toHaveBeenCalled();
   });
 
   it("requests for an admin and returns 201", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     h.requestConversion.mockResolvedValue({ id: "c1", status: "REQUESTED" });
     const res = await POST(post(valid));
     expect(res.status).toBe(201);

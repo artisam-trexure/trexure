@@ -40,7 +40,7 @@ const params = { params: Promise.resolve({ id: "p1" }) };
 
 describe("GET /api/payments/[id]/receipt", () => {
   it("returns the §6.4 JSON for a session user (tenant-scoped)", async () => {
-    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "MEMBER", username: "a" });
+    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER", username: "a" });
     h.findUnique.mockResolvedValue({ id: "p1", receipt: { json: receiptJson } });
 
     const res = await GET(new Request("http://x/api/payments/p1/receipt"), params);
@@ -81,7 +81,7 @@ describe("GET /api/payments/[id]/receipt", () => {
   });
 
   it("does not rate-limit interactive session reads", async () => {
-    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "MEMBER", username: "a" });
+    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER", username: "a" });
     h.findUnique.mockResolvedValue({ id: "p1", receipt: { json: receiptJson } });
     await GET(new Request("http://x/api/payments/p1/receipt"), params);
     expect(h.enforceRateLimit).not.toHaveBeenCalled();
@@ -95,7 +95,7 @@ describe("GET /api/payments/[id]/receipt", () => {
   });
 
   it("404 when the payment has no receipt (or is another tenant's)", async () => {
-    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "MEMBER", username: "a" });
+    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER", username: "a" });
     h.findUnique.mockResolvedValue(null); // tenant scope filtered it out
     const res = await GET(new Request("http://x/api/payments/p1/receipt"), params);
     expect(res.status).toBe(404);

@@ -40,7 +40,9 @@ export async function POST(req: Request): Promise<Response> {
   const hash = user?.passwordHash ?? (await getDummyHash());
   const ok = await verifyPassword(hash, password);
 
-  if (!user || !ok) {
+  // A deactivated member (#227) gets the same 401 as a bad password — the
+  // response must not confirm that the account exists but is switched off.
+  if (!user || !ok || user.deactivatedAt) {
     logger.warn({ ip }, "auth.login.failed"); // never log username/password
     return problem(401, "Unauthorized", "Invalid username or password.");
   }

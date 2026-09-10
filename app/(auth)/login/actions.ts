@@ -38,7 +38,9 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
 
   const user = await prisma.user.findUnique({ where: { username } });
   const ok = await verifyPassword(user?.passwordHash ?? (await getDummyHash()), password);
-  if (!user || !ok) return { error: GENERIC };
+  // A deactivated member (#227) is rejected with the same generic message as a
+  // bad password — never confirm that the account exists but is switched off.
+  if (!user || !ok || user.deactivatedAt) return { error: GENERIC };
 
   await createSession(user.id, h.get("x-forwarded-for") ?? undefined, h.get("user-agent") ?? undefined);
 

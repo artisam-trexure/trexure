@@ -21,7 +21,7 @@ vi.mock("@/lib/reports/attestation", () => ({
 
 import { GET } from "./route";
 
-const MEMBER = { id: "u_member", username: "member", role: "MEMBER" as const, tenantId: "t1" };
+const MEMBER = { id: "u_member", username: "member", role: "VIEWER" as const, tenantId: "t1" };
 const ATT = { rail: "fiat", paymentId: "pay_1" };
 
 function req(qs: string): Request {

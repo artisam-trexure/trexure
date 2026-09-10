@@ -4,14 +4,14 @@ import { AppError } from "@/lib/http/problem";
 vi.mock("server-only", () => ({}));
 
 const h = vi.hoisted(() => ({
-  requireAdmin: vi.fn(),
+  requireSession: vi.fn(),
   recordAudit: vi.fn().mockResolvedValue(undefined),
   buildPayrollRegister: vi.fn(),
   payrollRegisterToCsv: vi.fn(() => "CSV_BODY"),
   payrollRegisterToPdf: vi.fn(async () => Buffer.from("%PDF-1.7 fake-payroll")),
 }));
 
-vi.mock("@/lib/auth/session", () => ({ requireAdmin: h.requireAdmin }));
+vi.mock("@/lib/auth/session", () => ({ requireSession: h.requireSession }));
 vi.mock("@/lib/audit/log", () => ({ recordAudit: h.recordAudit }));
 vi.mock("@/lib/reports/payroll", () => ({
   buildPayrollRegister: h.buildPayrollRegister,
@@ -22,6 +22,7 @@ vi.mock("@/lib/reports/payroll", () => ({
 import { GET } from "./route";
 
 const ADMIN = { id: "u_admin", username: "admin", role: "ADMIN" as const, tenantId: "t1" };
+const VIEWER = { ...ADMIN, id: "u_viewer", username: "viewer", role: "VIEWER" as const };
 const REGISTER = { totals: { disbursementCount: 4, claimed: 2, unclaimed: 1, failed: 1 } };
 
 function req(qs: string): Request {
@@ -35,7 +36,7 @@ beforeEach(() => {
 
 describe("GET /api/reports/payroll", () => {
   it("rejects a non-admin with 403 and never builds the register", async () => {
-    h.requireAdmin.mockRejectedValue(new AppError(403, "Forbidden", "Administrator role required."));
+    h.requireSession.mockResolvedValue(VIEWER);
     const res = await GET(req("from=2026-07-01&to=2026-07-31"));
     expect(res.status).toBe(403);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
@@ -44,13 +45,13 @@ describe("GET /api/reports/payroll", () => {
   });
 
   it("rejects an unauthenticated caller with 401", async () => {
-    h.requireAdmin.mockRejectedValue(new AppError(401, "Unauthorized", "Authentication required."));
+    h.requireSession.mockRejectedValue(new AppError(401, "Unauthorized", "Authentication required."));
     const res = await GET(req(""));
     expect(res.status).toBe(401);
   });
 
   it("scopes to a batch when batchId is supplied and audit-logs it", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     const res = await GET(req("batchId=batch_9&format=csv"));
 
     expect(res.status).toBe(200);
@@ -69,7 +70,7 @@ describe("GET /api/reports/payroll", () => {
   });
 
   it("falls back to a date range when no batchId is supplied", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     const res = await GET(req("from=2026-07-01&to=2026-07-31&format=csv"));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-disposition")).toBe(
@@ -81,7 +82,7 @@ describe("GET /api/reports/payroll", () => {
   });
 
   it("streams a PDF when format=pdf", async () => {
-    h.requireAdmin.mockResolvedValue(ADMIN);
+    h.requireSession.mockResolvedValue(ADMIN);
     const res = await GET(req("batchId=batch_9&format=pdf"));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/pdf");

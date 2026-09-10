@@ -2,7 +2,8 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
-import { requireAdmin } from "@/lib/auth/session";
+import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { createDisclosureLink, revokeDisclosureLink } from "@/lib/reports/disclosure-link";
 import { problem, AppError } from "@/lib/http/problem";
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAdmin();
+    const session = requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
     const { id } = await ctx.params;
 
@@ -34,7 +35,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 /** Revoke the payment's active disclosure link. ADMIN only. */
 export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireAdmin();
+    const session = requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
     const { id } = await ctx.params;
 

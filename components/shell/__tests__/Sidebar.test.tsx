@@ -38,7 +38,7 @@ describe("Sidebar", () => {
   });
 
   it("hides the Reports link from non-admin members (#100)", () => {
-    render(<Sidebar username="member" role="MEMBER" newPaymentsEnabled />);
+    render(<Sidebar username="member" role="VIEWER" newPaymentsEnabled />);
     expect(screen.queryByText("Reports")).toBeNull();
   });
 
@@ -53,7 +53,7 @@ describe("Sidebar", () => {
   });
 
   it("hides Treasury Yield from non-admin members even when enabled (#166)", () => {
-    render(<Sidebar username="member" role="MEMBER" newPaymentsEnabled yieldEnabled />);
+    render(<Sidebar username="member" role="VIEWER" newPaymentsEnabled yieldEnabled />);
     expect(screen.queryByText("Treasury Yield")).toBeNull();
   });
 
