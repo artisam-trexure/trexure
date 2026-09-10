@@ -1,10 +1,10 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Route } from "next";
 
-import { assertSameOrigin } from "@/lib/auth/csrf";
+import { assertSameOrigin, issueCsrfToken, CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { rateLimit } from "@/lib/auth/rate-limit";
 import { verifyEmployeeCredentials } from "@/lib/employee/auth";
 import { createEmployeeSession } from "@/lib/employee/session";
@@ -56,5 +56,18 @@ export async function employeeLoginAction(
     ip,
     h.get("user-agent") ?? undefined,
   );
+
+  // Seed the double-submit CSRF cookie so an authenticated portal POST can echo
+  // it in the x-csrf-token header (same mechanism as the tenant and receiver
+  // logins). #233 shipped without this because the portal was read-only; it
+  // stopped being read-only the moment an employee could request an advance.
+  const store = await cookies();
+  store.set(CSRF_COOKIE_NAME, issueCsrfToken(), {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+  });
+
   redirect(next as Route);
 }

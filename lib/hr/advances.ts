@@ -196,14 +196,44 @@ function view(a: {
   };
 }
 
-/** Request an advance within the eligible limit. Auto-approves under the policy threshold. */
+/**
+ * Request an advance within the eligible limit. Auto-approves under the policy
+ * threshold.
+ *
+ * `userId` is the tenant `User` who filed it, or **null** when the employee
+ * asked for it themselves through the portal (#249). `createdByUserId` has
+ * always been nullable; distinguishing "HR filed this on their behalf" from
+ * "they asked" is worth keeping in the record, and there is no `User` behind an
+ * employee session to invent one from.
+ *
+ * **The input is parsed here, not trusted from the caller.** `AdvanceRequestInput`
+ * was only a type, so a caller that built the object by hand rather than parsing
+ * it got no validation at all — and a negative `amount` walks straight through
+ * the cap check (`amount.gt(eligible)` is false for a negative), writes a
+ * negative `outstanding`, and *raises* the employee's eligibility on the next
+ * calculation, because outstanding is subtracted from the maximum. That is the
+ * same invariant the row lock below protects, defeated without any concurrency.
+ * Parsing at the function makes the guarantee independent of how many doors
+ * there are.
+ *
+ * `requireActiveEmployee` re-reads employment INSIDE the transaction, under the
+ * same lock, so a termination landing mid-request cannot still yield an advance.
+ */
 export async function requestAdvance(
   tenantId: string,
-  userId: string,
+  userId: string | null,
   input: AdvanceRequestInput,
   asOf: Date = new Date(),
+  opts: { requireActiveEmployee?: boolean } = {},
 ): Promise<AdvanceView> {
   const db = forTenant(tenantId);
+
+  const parsed = advanceRequestInput.safeParse(input);
+  if (!parsed.success) {
+    throw new AppError(400, "Invalid input", parsed.error.issues.map((i) => i.message).join("; "));
+  }
+  input = parsed.data;
+
   const amount = new D(input.amount);
   const policy = await getAdvancePolicy(tenantId);
   const fee = round(amount.mul(policy.feePercent).div(100));
@@ -213,7 +243,39 @@ export async function requestAdvance(
   // Recompute eligibility from the current aggregate and create in ONE
   // transaction, so two concurrent requests can't both pass the eligibility
   // check and commit the employee past the earned-wage cap.
+  //
+  // The transaction alone is NOT enough for that, and used to be all there was:
+  // at Postgres' default READ COMMITTED, two concurrent requests each read the
+  // outstanding total before either inserts, so both see the same headroom and
+  // both commit — the employee ends up past the cap with two valid-looking
+  // rows. Taking a row lock on the employee first serializes requests for that
+  // one employee, which is the narrowest thing that makes the check mean what
+  // it says. Found by #249's concurrent test; the portal makes this reachable
+  // by the employee themselves rather than only by an HR user filing by hand.
   const created = await db.$transaction(async (tx) => {
+    // Tenant predicate on the raw statement too: it only takes a lock and
+    // returns nothing, but every Prisma call around it is tenant-scoped and
+    // this should not be the one place an authenticated caller can touch
+    // another tenant's row.
+    await tx.$queryRaw`SELECT id FROM "Employee" WHERE id = ${input.employeeId} AND "tenantId" = ${tenantId} FOR UPDATE`;
+
+    if (opts.requireActiveEmployee) {
+      // Under the lock, so a termination landing between a caller's own check
+      // and this insert cannot still produce an advance.
+      const employee = await tx.employee.findFirst({
+        where: { id: input.employeeId },
+        select: { status: true },
+      });
+      if (!employee) throw new AppError(404, "Not found", "No such employee.");
+      if (employee.status !== "ACTIVE") {
+        throw new AppError(
+          409,
+          "Not active",
+          "Salary advances are only available while your employment is active. Talk to your employer.",
+        );
+      }
+    }
+
     const item = await tx.packageItem.findFirst({
       where: { type: "BASE_SALARY", package: { employeeId: input.employeeId, supersededAt: null } },
     });

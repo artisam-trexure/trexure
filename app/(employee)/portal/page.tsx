@@ -4,7 +4,12 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 
+import { cookies } from "next/headers";
+
 import { requireEmployeeSession } from "@/lib/employee/session";
+import { portalEligibility } from "@/lib/employee/advances";
+import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
+import { RequestAdvance } from "./_components/request-advance";
 import { getPortalProfile, listPortalPayslips, portalYtd } from "@/lib/employee/portal";
 import { destroyEmployeeSession } from "@/lib/employee/session";
 import { formatDate } from "@/lib/ui/format";
@@ -33,6 +38,10 @@ export default async function PortalPage(): Promise<JSX.Element> {
   // at last year's payslips in January is not shown an empty YTD.
   const year = payslips[0] ? new Date(payslips[0].periodStart).getUTCFullYear() : new Date().getUTCFullYear();
   const ytd = await portalYtd(session, year);
+  const [eligibility, csrfToken] = await Promise.all([
+    portalEligibility(session),
+    cookies().then((c) => c.get(CSRF_COOKIE_NAME)?.value ?? ""),
+  ]);
 
   async function logout(): Promise<void> {
     "use server";
@@ -148,6 +157,19 @@ export default async function PortalPage(): Promise<JSX.Element> {
 
       <section className="flex flex-col gap-stack-sm">
         <h2 className="font-geist text-headline-sm text-on-surface">Salary advances</h2>
+
+        <div className="rounded-xl border border-outline-variant bg-surface p-5">
+          <RequestAdvance
+            eligibility={{
+              eligible: eligibility.eligible,
+              outstanding: eligibility.outstanding,
+              currency: eligibility.currency,
+              feePercent: eligibility.feePercent,
+            }}
+            csrfToken={csrfToken}
+          />
+        </div>
+
         {profile.advances.length === 0 ? (
           <p className="text-body-sm text-on-surface-variant">No advances.</p>
         ) : (

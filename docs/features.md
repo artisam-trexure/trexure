@@ -5,6 +5,70 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Employee portal: request a salary advance — #249
+
+The last of #225's Workstream D, and the only thing on the portal an employee
+can *do* rather than read. The advance flow already existed end to end; what was
+missing was a door an employee could reach — `POST /api/hr/advances` is
+FINANCE-only and takes `employeeId` from the body, so an employee had to ask a
+human to file it for them.
+
+- **The employee comes from the session**, never the body: there is no
+  `employeeId` field on `POST /api/employee/advances` to substitute. Employment
+  is checked first, so someone who is no longer ACTIVE gets a 409 saying why
+  rather than an eligibility of zero, which reads like a cap.
+- **A caller of the existing flow, not a second implementation.**
+  `requestAdvance` already owns eligibility, the fee, and the tenant's
+  auto-approve threshold, and the portal honours all three identically —
+  including landing APPROVED under the threshold and REQUESTED over it.
+- **`createdByUserId` is null when the employee asked.** The column has always
+  been nullable, and "they asked" versus "HR filed it for them" is worth keeping
+  in the record.
+- **The fee is shown before submitting**, from the same policy percentage the
+  server charges. An advance whose cost you discover afterwards is a worse
+  product than one you decline.
+- **Approving and disbursing stay on the employer's side.** An employee
+  requests; the existing FINANCE path approves. That separation is the point.
+
+### The input is validated at the function, not at the door
+
+`AdvanceRequestInput` was only a *type*: a caller that built the object by hand
+rather than parsing it got no validation. The portal was that caller, and a
+**negative amount** walked straight through — `amount.gt(eligible)` is false for
+a negative, so the cap check passes, the row lands with a negative `outstanding`,
+and the next eligibility calculation *subtracts* that negative from the maximum,
+**raising** the employee's cap by the amount they asked for. No approval needed
+for the first step: a REQUESTED row already counts toward outstanding.
+
+`requestAdvance` now parses its own input, so the guarantee holds regardless of
+how many doors there are, and the portal route derives its schema from the HR
+one rather than declaring a second. A non-numeric amount is a 400 now instead of
+a `DecimalError` surfacing as a 500. Employment is re-read inside the
+transaction, under the lock, so a termination landing mid-request cannot still
+produce an advance.
+
+### A pre-existing concurrency bug, found by this change's test
+
+`requestAdvance` claimed that recomputing eligibility inside the creating
+transaction meant "two concurrent requests can't both pass the eligibility check
+and commit the employee past the earned-wage cap". At Postgres' default READ
+COMMITTED that is not true: both transactions read the outstanding total before
+either inserts, both see the same headroom, and both commit — leaving the
+employee over the cap with two valid-looking rows. The concurrent test written
+for the portal failed on it three runs out of three.
+
+Fixed with a `SELECT … FOR UPDATE` on the employee row at the top of the
+transaction, which serializes requests for that one employee — the narrowest
+thing that makes the existing check mean what it says. It was always reachable
+from the HR path; the portal makes it reachable by the employee themselves.
+
+**Verification:** `pnpm typecheck`, `pnpm lint`, `next build` clean; 1,015 tests
+green, 12 new in `lib/employee/advances.test.ts` against real Postgres — the
+negative-amount and concurrency cases were each verified to fail without the
+code that guards them.
+
+---
+
 ## Payroll run wizard at /payroll — #246
 
 #232 built the whole run lifecycle behind four API routes and no UI, and the nav
