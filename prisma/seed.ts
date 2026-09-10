@@ -6,6 +6,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { deriveCommitment, hexCommitment } from "../lib/zk/commit";
 import { quoteTargetAmount, quoteFxRate } from "../lib/fx";
 import { buildSampleOnchainLeg } from "../lib/payments/sample-onchain-leg";
+import { seedPhStatutoryRuleSets } from "../lib/payroll/statutory/seed-rule-sets";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -239,7 +240,11 @@ async function main() {
   //    and every status, so every screen looks real in a demo.
   const demo = await seedRichDemo({ tenantId: tenant.id, adminUserId: admin.id, viewKeyMaterial });
 
+  // 7) Statutory reference data (#229) — global, not tenant-scoped.
+  const ruleSetCount = await seedPhStatutoryRuleSets(prisma);
+
   console.log(`Seeded tenant=${tenant.id} admin=${username} sample=${payment.id}`);
+  console.log(`Statutory rule sets: ${ruleSetCount} (PH — SSS, PhilHealth, Pag-IBIG, withholding tax)`);
   console.log(
     `Demo dataset: ${demo.paymentCount} payments (${demo.settledCount} settled / ${demo.exceptionCount} exceptions), ` +
       `1 batch (${demo.batchClaimed} claimed / ${demo.batchUnclaimed} unclaimed), ${RECEIVERS.length} receivers, ${demo.auditCount} audit rows.`,

@@ -762,3 +762,51 @@ model PayrollRunLine {
   @@unique([runId, employeeId]) // an employee appears at most once per run
   @@index([tenantId, runId])
 }
+
+// --- Statutory rule sets (#229) --------------------------------------------
+// Global reference data: the PH (and later, other jurisdictions') statutory
+// contribution and tax schedules. Rates change annually and sometimes
+// retroactively, so they are versioned, effective-dated DATA with a mandatory
+// citation — not constants in code, where every change is a deploy and every
+// historical payslip silently becomes wrong.
+//
+// NOT tenant-scoped, deliberately: this is shared reference data, and adding it
+// to DIRECT_TENANT_MODELS in lib/db.ts would make it invisible to every tenant.
+
+enum StatutoryKind {
+  SSS
+  PHILHEALTH
+  PAGIBIG
+  WITHHOLDING_TAX
+}
+
+// How `rules` must be read. Load-bearing: SSS is a bracket table over the
+// Monthly Salary Credit and CANNOT be expressed as rate × gross; PhilHealth and
+// Pag-IBIG are percentages bounded by a floor/ceiling; tax is progressive.
+enum RuleShape {
+  BRACKET_TABLE
+  PERCENTAGE_BOUNDED
+  PROGRESSIVE
+}
+
+model StatutoryRuleSet {
+  id           String        @id @default(cuid())
+  jurisdiction String // "PH" — multi-country ready from day one
+  kind         StatutoryKind
+  shape        RuleShape
+  version      String // "PH-SSS-2025-01"
+  effectiveFrom DateTime
+  effectiveTo   DateTime? // null = still current
+
+  // Citation is MANDATORY — the circular / Revenue Regulation these numbers
+  // came from. A rule set nobody can trace back to a primary source is not
+  // usable for payroll.
+  source String
+
+  rules Json
+
+  createdAt DateTime @default(now())
+
+  @@unique([jurisdiction, kind, effectiveFrom])
+  @@index([jurisdiction, kind, effectiveFrom, effectiveTo])
+}
