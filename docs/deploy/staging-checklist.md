@@ -97,3 +97,12 @@ Set every key from [`.env.example`](../../.env.example) on **both** `web` and
 - [ ] Confirm the `web` preDeploy ran `pnpm release` (migrate + one-time seed).
 - [ ] Confirm the healthcheck passes: `GET /api/health` → `200 {"status":"ok","checks":{"db":true,"redis":true,"worker":true}}`. The `worker` has no inbound port; its liveness shows up as `checks.worker` via the heartbeat.
 - [ ] Remove `RUN_SEED_ONCE` and rotate the seed admin password.
+
+---
+
+## E. Stellar Private Payments rail (optional — only if `ENABLE_SPP_RAIL=true`)
+
+- [ ] **Bootnode running** — `docker compose --profile spp up -d bootnode` (or the platform equivalent behind HTTPS); `curl /healthz` green; wait for the backfill (`-32004` while warming up).
+- [ ] **Archive verified** — `node scripts/spp-bootnode-verify.mjs` reports 0 discrepancies against the public RPC (see `docs/spp/bootnode.md`).
+- [ ] **Operator bootstrapped** — `./scripts/spp-setup.sh` with `SPP_BOOTNODE_URL` pointing at our bootnode; `GET /api/health` reports `checks.spp: true`.
+- [ ] **`.spp/` data dir backed up** — it is the operator's wallet (notes + keys).

@@ -18,6 +18,59 @@ services:
       MINIO_ROOT_PASSWORD: minioadmin
     ports: ["9000:9000", "9001:9001"]
     volumes: ["miniodata:/data"]
+
+  # --- Stellar Private Payments bootnode (#270, epic #266) -------------------
+  # Opt-in: `docker compose --profile spp up -d bootnode`. Nothing here starts by
+  # default. Self-hosted event archive for the SPP rail: Stellar RPC keeps
+  # contract events ~7 days and SPP rebuilds pool state from events, so without
+  # an archive every `spp` command fails RPC_SYNC_GAP once the pool is older
+  # than that. Built from the upstream repo at a PINNED commit — the set of
+  # contracts it indexes is compiled in from that commit's
+  # deployments/testnet/deployments.json, so bump the ref when the pool is
+  # redeployed. Own Postgres (separate schema/migrations, no host port).
+  bootnode-db:
+    profiles: ["spp"]
+    image: postgres:16
+    environment:
+      POSTGRES_USER: bootnode
+      POSTGRES_PASSWORD: bootnode
+      POSTGRES_DB: bootnode
+    volumes: ["bootnodepg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bootnode -d bootnode"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  bootnode:
+    profiles: ["spp"]
+    build:
+      # Git build context, pinned. First build compiles Rust (~10 min); later builds are cached.
+      context: https://github.com/NethermindEth/stellar-private-payments.git#5f3a5d41f452069caf8d0e1654675bca55cb94d3
+      dockerfile: tools/bootnode/Dockerfile
+    depends_on:
+      bootnode-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://bootnode:bootnode@bootnode-db:5432/bootnode
+      # Overridable for the one-time bootstrap from another archive — see docs/spp/bootnode.md.
+      BOOTNODE_UPSTREAM_RPC_URL: ${BOOTNODE_UPSTREAM_RPC_URL:-https://soroban-testnet.stellar.org}
+      # Plain HTTP on :8080 for local/staging-behind-a-proxy. For a public
+      # deployment use ACME instead: BOOTNODE_DOMAIN + BOOTNODE_ACME_EMAIL,
+      # bind :443, drop the two DEV/INSECURE flags.
+      BOOTNODE_DEV: "true"
+      BOOTNODE_INSECURE_HTTP: "true"
+      BOOTNODE_BIND: 0.0.0.0:8080
+      BOOTNODE_DOMAIN: ""
+      BOOTNODE_ACME_EMAIL: ""
+      BOOTNODE_OTEL_ENABLED: "false"
+    ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
 volumes:
   pgdata:
   miniodata:
+  bootnodepg:

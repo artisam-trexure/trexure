@@ -5,6 +5,47 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Stellar Private Payments rail — P4: self-hosted bootnode — #270
+
+Stellar RPC retains contract events ~7 days (120,960 ledgers on the SDF
+testnet RPC) and SPP rebuilds pool state from events, so any operator that
+syncs later fails `RPC_SYNC_GAP`. Upstream's answer is the **bootnode** — a
+narrow `getEvents`/`getLatestLedger` archive with a `-32002` handoff into the
+RPC's retention window. Until now we relied on Nethermind's dev instance, a
+single third party that can forge, omit or censor the history our payouts are
+reconstructed from.
+
+**What landed**
+
+- `docker-compose.yml`: `bootnode` + `bootnode-db` under the opt-in **`spp`
+  compose profile** (`docker compose --profile spp up -d bootnode`; a plain
+  `up` is unchanged). The image builds from the upstream repo at a **pinned
+  commit** via a git build context — the contract set it indexes is
+  compiled in from that commit's `deployments/testnet/deployments.json`. Own
+  Postgres, no host port, health check on `/healthz`.
+- **Two-phase bootstrap, discovered the hard way:** a fresh archive backfills
+  from the pools' *deployment* ledger, which the public RPC no longer has, so
+  it cannot start from the public RPC alone. `BOOTNODE_UPSTREAM_RPC_URL` is
+  overridable: seed once from an existing archive until it reports the
+  `-32002` handoff (~20 s: 6,028 events from ledger 4343843), then restart on
+  the public RPC — the indexer resumes from its persisted cursor, reaches the
+  tip (7,051 events) and logs "archive ready". Documented in
+  `docs/spp/bootnode.md` with the trust model (the archive only affects sync;
+  it cannot forge a withdrawal — the pool contract verifies every tx).
+- `scripts/spp-bootnode-verify.mjs`: compares `getEvents` between an archive
+  and the public RPC over their overlap (RPC oldest retained ledger → bootnode
+  cutoff), requesting the exact deployment contract set the bootnode serves,
+  and fails on anything missing/extra/differing; reports the handoff.
+- Staging checklist section E (bootnode → verify → operator → back up `.spp/`).
+
+**Verified:** cross-check against Nethermind's archive 348/348, against ours
+344/344, 0 discrepancies, `-32002` handoff observed at the cutoff; a
+**brand-new operator data dir synced the whole pool history through our
+bootnode in 14.6 s** and recovered its 15.5 XLM note — the exact scenario that
+fails `RPC_SYNC_GAP` without an archive.
+
+---
+
 ## Stellar Private Payments rail — P2: deposit + withdraw on the payout path — #268
 
 Second phase of epic #266. With `ENABLE_SPP_RAIL=true` the product money paths
