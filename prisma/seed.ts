@@ -7,6 +7,7 @@ import { deriveCommitment, hexCommitment } from "../lib/zk/commit";
 import { quoteTargetAmount, quoteFxRate } from "../lib/fx";
 import { buildSampleOnchainLeg } from "../lib/payments/sample-onchain-leg";
 import { seedPhStatutoryRuleSets } from "../lib/payroll/statutory/seed-rule-sets";
+import { onboardEmployee } from "../lib/hr/employees";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -243,8 +244,14 @@ async function main() {
   // 7) Statutory reference data (#229) — global, not tenant-scoped.
   const ruleSetCount = await seedPhStatutoryRuleSets(prisma);
 
+  // 8) One demo employee with a current package (#258), so /employees/[id] and
+  //    the payroll surfaces have a row to render — the responsive CI check
+  //    resolves the detail route from the list page. Idempotent by email.
+  const employeeCount = await seedDemoEmployee(tenant.id, admin.id);
+
   console.log(`Seeded tenant=${tenant.id} admin=${username} sample=${payment.id}`);
   console.log(`Statutory rule sets: ${ruleSetCount} (PH — SSS, PhilHealth, Pag-IBIG, withholding tax)`);
+  console.log(`Demo employees: ${employeeCount}`);
   console.log(
     `Demo dataset: ${demo.paymentCount} payments (${demo.settledCount} settled / ${demo.exceptionCount} exceptions), ` +
       `1 batch (${demo.batchClaimed} claimed / ${demo.batchUnclaimed} unclaimed), ${RECEIVERS.length} receivers, ${demo.auditCount} audit rows.`,
@@ -281,6 +288,34 @@ interface PaymentSpec {
   onchain?: LegStatus; // create an ONCHAIN leg with this status
   fiat?: { status: LegStatus; bankRef: string }; // create a FIAT leg
   receipt?: "fiat" | "pool";
+}
+
+const DEMO_EMPLOYEE_EMAIL = "dev.reyes@trexure.demo";
+
+async function seedDemoEmployee(tenantId: string, adminUserId: string): Promise<number> {
+  const existing = await prisma.employee.count({ where: { tenantId } });
+  if (await prisma.employee.findFirst({ where: { tenantId, email: DEMO_EMPLOYEE_EMAIL }, select: { id: true } })) {
+    return existing;
+  }
+  await onboardEmployee(
+    tenantId,
+    adminUserId,
+    {
+      name: "Dev Reyes",
+      email: DEMO_EMPLOYEE_EMAIL,
+      startDate: daysBefore(90),
+      status: "ACTIVE",
+      package: {
+        effectiveFrom: daysBefore(90),
+        items: [
+          { type: "BASE_SALARY", label: "Base salary", amount: "45000", currency: "PHP", cadence: "MONTHLY", convertible: false },
+          { type: "ALLOWANCE", label: "Internet allowance", amount: "1500", currency: "PHP", cadence: "MONTHLY", convertible: true },
+        ],
+      },
+    },
+    BASE,
+  );
+  return existing + 1;
 }
 
 async function seedRichDemo(ctx: { tenantId: string; adminUserId: string; viewKeyMaterial: Buffer }) {

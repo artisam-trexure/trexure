@@ -5,6 +5,47 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Responsive regression check in CI: 320px / 390px, no horizontal scroll — #258
+
+Last child of the mobile-responsiveness epic #254 — locks in #255/#256/#257
+so a careless `className` can't silently revert them. There was no responsive
+test anywhere in the app; horizontal-scroll bugs are invisible in code review.
+
+**What landed**
+
+- `test/e2e/responsive.mjs` (`pnpm test:responsive`) — Playwright/Chromium,
+  behavioural not visual. For 28 routes × {320, 390}px it asserts:
+  (1) `document.scrollWidth <= clientWidth` (the page never scrolls sideways);
+  (2) **no visible element extends past the viewport's right edge**, except
+  inside an intentional scroller (`.overflow-x-auto` = `<TableScroll>`) or an
+  `aria-hidden` region (the closed drawer); (3) zero console errors (browser
+  "Failed to load resource" status lines are ignored — `/api/health` reports a
+  missing worker as 503, which is dependency status, not a page error).
+  Assertion (2) is what catches the #255 class: a table clipped by an
+  `overflow-hidden` card passes (1) but its cells still sit past the edge.
+  Waits for `networkidle` + `document.fonts.ready` so fonts/animation can't flake.
+- Routes: public `/login`, `/signup`, `/claim/login`, `/portal/login`,
+  `/verify/[token]`, `/invite/[token]`; tenant (as the seeded admin) dashboard,
+  payments list/new/**detail**, employees list/new/**detail**, payroll list/new,
+  reports ×5, settings ×4, `/pool`, `/admin`, `/admin/webhooks`; receiver
+  `/claim` (as the seeded freelancer). Detail ids are resolved from the list
+  pages' first row link, so the check doesn't depend on seed ids.
+- **CI:** steps appended to the existing `quality` job (not a third job — per
+  #222): `pnpm build` → `playwright install chromium` → `pnpm db:seed` (after
+  `pnpm test`, which wipes the DB) → `next start` in the background with
+  `ENABLE_POOL_RAIL`/`ENABLE_YIELD` on → `pnpm test:responsive`; server log
+  dumped on failure. Cost is one build (~1.5 min) + the check (~1 min); #222 can
+  fold the separate `build` job into this one now that both exist here.
+- **Seed:** one demo employee ("Dev Reyes", via `onboardEmployee` — idempotent
+  by email) so `/employees/[id]` exists on a freshly seeded CI database.
+
+**Verified:** 56/56 page×width checks green against both `next dev` and a
+production `next start` build. **Reverting the #255 fix** (swapping the payments
+`<TableScroll>` for a plain `<div>`) turns it red: `FAIL 320px /payments — 67
+element(s) past the viewport edge: table.w-full … right=579`.
+
+---
+
 ## Login-CSRF guard on every session-minting endpoint — #237
 
 Raised in review of #227 and re-scoped after Workstream D shipped two more

@@ -56,3 +56,11 @@ several settled rows + several exceptions + non-zero PHP/XLM totals; open a
 settled payment to see both legs, a decryptable payload, and a receipt; the batch
 (`/pool/batches`) shows the claimed-vs-unclaimed split. Log in as **maria** at
 `/claim/login` to see the receiver side.
+
+## Demo employee (#258)
+
+The seed onboards one employee on Trexure HQ — **Dev Reyes**
+(`dev.reyes@trexure.demo`, ₱45,000 base + ₱1,500 convertible allowance,
+effective 90 days before `SEED_BASE_DATE`) — so `/employees/[id]` and the payroll
+surfaces have a row to render. The responsive CI check (`pnpm test:responsive`)
+resolves the detail route from the list page. Idempotent by email.

@@ -96,6 +96,43 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # --- Responsive regression check (#258) -------------------------------
+      # Steps inside this job (not a third job — see #222 on Actions cost).
+      # `pnpm test` wipes the DB, so the demo seed is applied afterwards; the
+      # check logs in as the seeded admin + freelancer and asserts no page
+      # scrolls horizontally / no element past the edge at 320px and 390px.
+      - name: Build for the responsive check
+        run: pnpm build
+
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install chromium
+
+      - name: Seed demo data
+        run: pnpm db:seed
+        env:
+          SEED_ADMIN_PASSWORD: ci-responsive-admin-pass
+
+      - name: Start the app
+        run: |
+          pnpm start > next-start.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null http://localhost:3000/login && exit 0
+            sleep 2
+          done
+          echo "server did not become ready" >&2; cat next-start.log; exit 1
+        env:
+          ENABLE_POOL_RAIL: "true"
+          ENABLE_YIELD: "true"
+
+      - name: Responsive check (320px / 390px)
+        run: pnpm test:responsive
+        env:
+          SEED_ADMIN_PASSWORD: ci-responsive-admin-pass
+
+      - name: Server log on failure
+        if: failure()
+        run: cat next-start.log || true
+
   build:
     name: Next build
     runs-on: ubuntu-latest
