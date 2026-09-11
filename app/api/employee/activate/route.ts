@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { rateLimit } from "@/lib/auth/rate-limit";
+import { assertSameSiteForSessionMint } from "@/lib/auth/csrf";
 import { recordAudit } from "@/lib/audit/log";
 import { activateEmployee } from "@/lib/employee/activation";
 import { createEmployeeSession } from "@/lib/employee/session";
@@ -16,8 +17,17 @@ export const runtime = "nodejs";
  * Throttled per IP: the token is a 256-bit bearer secret, so guessing is not the
  * threat, but an unauthenticated endpoint that runs argon2 is worth a limit on
  * its own.
+ *
+ * The token is a body credential, so the double-submit CSRF token does not
+ * apply — but this endpoint mints an employee session, so a cross-site POST is
+ * refused outright (login-CSRF, #237).
  */
 export async function POST(req: Request): Promise<Response> {
+  try {
+    assertSameSiteForSessionMint(req);
+  } catch (e) {
+    return problemFromError(e);
+  }
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
   const limit = await rateLimit(`employee-activate:ip:${ip}`, { limit: 10, windowSec: 300 });

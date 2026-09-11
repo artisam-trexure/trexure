@@ -43,6 +43,36 @@ export function assertSameOrigin(h: Headers): boolean {
   return true;
 }
 
+/**
+ * Login-CSRF guard for endpoints that mint a session from a credential carried
+ * in the request BODY (#237): `/api/auth/login`, `/api/employee/login`,
+ * `/api/team/invitations/accept`, `/api/employee/activate`.
+ *
+ * Those endpoints are rightly exempt from the double-submit token — a
+ * cross-site page has no cookie to forge with — but the token exemption is
+ * about protecting the *resource*. They also SET a session cookie, so an
+ * attacker holding a valid credential to their own workspace can make a
+ * victim's browser POST it and swap the victim's session for one the attacker
+ * controls (classic login-CSRF). The fix is a same-site signal: a browser
+ * always sends `Sec-Fetch-Site` and/or `Origin` on a cross-site POST, so
+ * reject when either says the request did not originate from this app.
+ * Requests carrying neither header (curl, SDKs, tests) are not browser-driven
+ * and pass — they cannot be CSRF.
+ *
+ * The rejected request is NOT completed without a cookie: the credential stays
+ * unspent so the legitimate user can retry from the real page.
+ */
+export function assertSameSiteForSessionMint(req: Request): void {
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (fetchSite && !ALLOWED_FETCH_SITES.has(fetchSite)) {
+    throw new AppError(403, "Forbidden", "Cross-site sign-in rejected.");
+  }
+  const origin = req.headers.get("origin");
+  if (origin && origin !== env.APP_URL) {
+    throw new AppError(403, "Forbidden", "Sign-in origin not allowed.");
+  }
+}
+
 function isWellFormed(token: string): boolean {
   const [raw, sig] = token.split(".");
   if (!raw || !sig) return false;

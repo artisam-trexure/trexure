@@ -5,6 +5,53 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Login-CSRF guard on every session-minting endpoint — #237
+
+Raised in review of #227 and re-scoped after Workstream D shipped two more
+endpoints of the same shape. Five API routes authenticate with a credential in
+the request **body** and are therefore rightly exempt from the double-submit
+CSRF token — a cross-site page has no cookie to forge with. But the token
+exemption protects the *resource*; these routes also **set a session cookie**,
+so an attacker holding a valid credential to their own workspace could make a
+victim's browser POST it and swap the victim's session for one the attacker
+controls (login-CSRF). The victim then works inside the attacker's workspace —
+and after #245/#249 an employee session reads payslips and can file a salary
+advance.
+
+**What landed**
+
+- One shared guard, `assertSameSiteForSessionMint(req)` in `lib/auth/csrf.ts`,
+  decided once for every endpoint that mints a session from a body credential:
+  reject when `Sec-Fetch-Site` says cross-site, or when an `Origin` is present
+  and ≠ `APP_URL` (covers older browsers and the opaque `null` origin a
+  redirected cross-site form sends). Requests carrying neither header (curl,
+  SDKs) are not browser-driven, cannot be CSRF, and pass. The rejected request
+  is refused outright (403) rather than "completed without a cookie", so the
+  invite / activation token stays unspent for the real user.
+- Applied, before any other work, to **all five** session-minting routes:
+  `/api/auth/login`, `/api/auth/signup` (not in the issue's table — `completeSignup`
+  mints the new workspace's session), `/api/team/invitations/accept`,
+  `/api/employee/activate`, `/api/employee/login`. The server-action
+  equivalents (`login`, `signup`, employee `login`/`activate`, receiver login)
+  already called `assertSameOrigin` and are unchanged.
+- `/api/claim` documented rather than changed: its claim-link branch **never
+  mints a session** — the token authorizes one claim submission and the response
+  sets no cookie — so there is no identity to swap. The session branch already
+  ran `assertCsrf`. The account-free contractor path (#184) is untouched.
+- Tests: 7 unit cases on the guard; cross-site + foreign-Origin + same-origin
+  cases on all five routes (new suites for `employee/login`, `employee/activate`,
+  `auth/signup`, which had none); the invite-accept "token-exempt" test kept.
+
+**Verified live** against the dev server: `curl` with `Origin: https://evil.example`,
+with `Sec-Fetch-Site: cross-site`, and with `Origin: null` → 403 on every route;
+same-origin → 200/201; no headers → passes the guard. In headless Chromium: a
+page on a foreign origin auto-submitting a form to `/api/team/invitations/accept`
+and `/api/employee/login` → 403 (browser sent `Origin: null`); the real tenant
+login page still signs in; and a **real invitation link** (`/invite?t=…`) accepted
+from the browser → 201 and the new member lands on the dashboard signed in.
+
+---
+
 ## Responsive pass on content: padding, forms, KPI rows and panels — #257
 
 Third child of the mobile-responsiveness epic #254 (the app shell's drawer

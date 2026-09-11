@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 
 import { rateLimit } from "@/lib/auth/rate-limit";
+import { assertSameSiteForSessionMint } from "@/lib/auth/csrf";
 import { recordAudit } from "@/lib/audit/log";
 import { verifyEmployeeCredentials } from "@/lib/employee/auth";
 import { createEmployeeSession } from "@/lib/employee/session";
 import { employeeLoginSchema } from "@/lib/validation/employee-auth";
 import { problem } from "@/lib/http/problem";
+import { problemFromError } from "@/lib/http/respond";
 import { logger } from "@/lib/log";
 
 export const runtime = "nodejs";
@@ -20,8 +22,16 @@ export const runtime = "nodejs";
  *
  * A tenant `User` session grants nothing here and vice versa; the two never
  * share a cookie (see `lib/employee/cookie.ts`).
+ *
+ * Cross-site POSTs are refused before anything else: this endpoint mints a
+ * session, so it must not be reachable from an attacker's page (login-CSRF, #237).
  */
 export async function POST(req: Request): Promise<Response> {
+  try {
+    assertSameSiteForSessionMint(req);
+  } catch (e) {
+    return problemFromError(e);
+  }
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
   let raw: unknown;

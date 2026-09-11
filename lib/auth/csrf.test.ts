@@ -4,7 +4,13 @@ vi.mock("@/lib/env", () => ({
   env: { CSRF_SECRET: "unit-test-csrf-secret-at-least-32-bytes-long!!", APP_URL: "http://localhost:3000" },
 }));
 
-import { issueCsrfToken, assertCsrf, forwardedCookieHeader, CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
+import {
+  issueCsrfToken,
+  assertCsrf,
+  assertSameSiteForSessionMint,
+  forwardedCookieHeader,
+  CSRF_COOKIE_NAME,
+} from "@/lib/auth/csrf";
 import { AppError } from "@/lib/http/problem";
 
 function reqWith(headers: Record<string, string>): Request {
@@ -111,5 +117,42 @@ describe("forwardedCookieHeader", () => {
     // The raw ';' must be percent-encoded, leaving exactly two pairs.
     expect(header).toBe(`trexure_session=a%3Bb%3Dc; ${CSRF_COOKIE_NAME}=${fresh}`);
     expect(header.split(";").length).toBe(2);
+  });
+});
+
+describe("assertSameSiteForSessionMint (login-CSRF, #237)", () => {
+  it("accepts a same-origin browser POST", () => {
+    const req = reqWith({ origin: "http://localhost:3000", "sec-fetch-site": "same-origin" });
+    expect(() => assertSameSiteForSessionMint(req)).not.toThrow();
+  });
+
+  it("accepts a user-initiated navigation (sec-fetch-site: none) from the app origin", () => {
+    const req = reqWith({ origin: "http://localhost:3000", "sec-fetch-site": "none" });
+    expect(() => assertSameSiteForSessionMint(req)).not.toThrow();
+  });
+
+  it("accepts a non-browser client that sends neither header (curl, SDKs)", () => {
+    expect(() => assertSameSiteForSessionMint(reqWith({}))).not.toThrow();
+  });
+
+  it("rejects an explicit cross-site fetch", () => {
+    const req = reqWith({ origin: "https://evil.example", "sec-fetch-site": "cross-site" });
+    expect(() => assertSameSiteForSessionMint(req)).toThrow(AppError);
+  });
+
+  it("rejects a foreign Origin even when Sec-Fetch-Site is absent (older browsers)", () => {
+    const req = reqWith({ origin: "https://evil.example" });
+    expect(() => assertSameSiteForSessionMint(req)).toThrow(AppError);
+  });
+
+  it("rejects an opaque 'null' Origin (sandboxed / redirected cross-site form)", () => {
+    const req = reqWith({ origin: "null" });
+    expect(() => assertSameSiteForSessionMint(req)).toThrow(AppError);
+  });
+
+  it("does not require the double-submit token — body credentials stay token-exempt", () => {
+    const req = reqWith({ origin: "http://localhost:3000" }); // no x-csrf-token, no cookie
+    expect(() => assertSameSiteForSessionMint(req)).not.toThrow();
+    expect(() => assertCsrf(req)).toThrow(AppError);
   });
 });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { signupSchema } from "@/lib/validation/auth";
 import { completeSignup, SIGNUP_RATE_LIMIT, signupRateLimitKey } from "@/lib/auth/signup";
 import { rateLimit } from "@/lib/auth/rate-limit";
+import { assertSameSiteForSessionMint } from "@/lib/auth/csrf";
 import { problem, AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
 
@@ -9,6 +10,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request): Promise<Response> {
+  // Login-CSRF (#237): completeSignup mints the new workspace's session cookie,
+  // so a cross-site POST must be refused — an attacker could otherwise sign a
+  // victim into a workspace whose password the attacker chose.
+  try {
+    assertSameSiteForSessionMint(req);
+  } catch (err) {
+    if (err instanceof AppError) return problem(err.status, err.title, err.detail);
+    throw err;
+  }
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
   let raw: unknown;

@@ -4,10 +4,19 @@ import { prisma } from "@/lib/db";
 import { verifyPassword, getDummyHash } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/auth/rate-limit";
-import { problem } from "@/lib/http/problem";
+import { assertSameSiteForSessionMint } from "@/lib/auth/csrf";
+import { problem, AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
 
 export async function POST(req: Request): Promise<Response> {
+  // Login-CSRF (#237): this endpoint mints the tenant session cookie, so a
+  // cross-site POST must be refused even though the credential is in the body.
+  try {
+    assertSameSiteForSessionMint(req);
+  } catch (err) {
+    if (err instanceof AppError) return problem(err.status, err.title, err.detail);
+    throw err;
+  }
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
   let raw: unknown;

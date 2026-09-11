@@ -12,7 +12,10 @@ const h = vi.hoisted(() => ({
 vi.mock("@/lib/auth/session", () => ({ createSession: h.createSession }));
 vi.mock("@/lib/auth/rate-limit", () => ({ rateLimit: h.rateLimit }));
 vi.mock("@/lib/audit/log", () => ({ recordAudit: h.recordAudit }));
-vi.mock("@/lib/auth/csrf", () => ({ assertCsrf: h.assertCsrf }));
+vi.mock("@/lib/auth/csrf", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/csrf")>()),
+  assertCsrf: h.assertCsrf,
+}));
 vi.mock("@/lib/team/invitation", () => ({
   acceptInvitation: h.acceptInvitation,
   ACCEPT_RATE_LIMIT: { limit: 10, windowSec: 600 },
@@ -27,10 +30,10 @@ const body = {
   password: "correct-horse-battery",
 };
 
-const req = (b: unknown = body) =>
+const req = (b: unknown = body, extraHeaders: Record<string, string> = {}) =>
   new Request("http://localhost:3000/api/team/invitations/accept", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-forwarded-for": "9.9.9.9" },
+    headers: { "content-type": "application/json", "x-forwarded-for": "9.9.9.9", ...extraHeaders },
     body: JSON.stringify(b),
   });
 
@@ -51,9 +54,28 @@ describe("POST /api/team/invitations/accept", () => {
     );
   });
 
-  it("is CSRF-exempt by construction — the credential is in the body, not a cookie", async () => {
+  it("is exempt from the double-submit token — the credential is in the body, not a cookie", async () => {
     await POST(req());
     expect(h.assertCsrf).not.toHaveBeenCalled();
+  });
+
+  it("refuses a cross-site POST before spending the token or minting a session (login-CSRF, #237)", async () => {
+    const res = await POST(req(body, { origin: "https://evil.example", "sec-fetch-site": "cross-site" }));
+    expect(res.status).toBe(403);
+    expect(h.acceptInvitation).not.toHaveBeenCalled();
+    expect(h.createSession).not.toHaveBeenCalled();
+  });
+
+  it("refuses a foreign Origin even without Sec-Fetch-Site (login-CSRF, #237)", async () => {
+    const res = await POST(req(body, { origin: "https://evil.example" }));
+    expect(res.status).toBe(403);
+    expect(h.createSession).not.toHaveBeenCalled();
+  });
+
+  it("accepts the same-origin fetch the invite page makes", async () => {
+    const res = await POST(req(body, { origin: "http://localhost:3000", "sec-fetch-site": "same-origin" }));
+    expect(res.status).toBe(201);
+    expect(h.createSession).toHaveBeenCalledTimes(1);
   });
 
   it("422s a payload that is missing the token", async () => {

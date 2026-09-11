@@ -23,7 +23,7 @@ vi.mock("@/lib/log", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.
 
 import { POST } from "@/app/api/auth/login/route";
 
-function loginReq(body: unknown): Request {
+function loginReq(body: unknown, extraHeaders: Record<string, string> = {}): Request {
   return new Request("http://localhost:3000/api/auth/login", {
     method: "POST",
     // user-agent included so createSession's 3rd arg is a real string (expect.anything()).
@@ -31,6 +31,7 @@ function loginReq(body: unknown): Request {
       "content-type": "application/json",
       "x-forwarded-for": "9.9.9.9",
       "user-agent": "vitest-agent",
+      ...extraHeaders,
     },
     body: JSON.stringify(body),
   });
@@ -75,5 +76,22 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("Retry-After")).toBe("42");
     expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("refuses a cross-site POST without verifying the password or minting a session (login-CSRF, #237)", async () => {
+    const res = await POST(
+      loginReq({ username: "admin", password: "correct-password" }, { origin: "https://evil.example", "sec-fetch-site": "cross-site" }),
+    );
+    expect(res.status).toBe(403);
+    expect(verifyPassword).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it("accepts a same-origin browser POST (login-CSRF, #237)", async () => {
+    const res = await POST(
+      loginReq({ username: "admin", password: "correct-password" }, { origin: "http://localhost:3000", "sec-fetch-site": "same-origin" }),
+    );
+    expect(res.status).toBe(200);
+    expect(createSession).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createSession } from "@/lib/auth/session";
+import { assertSameSiteForSessionMint } from "@/lib/auth/csrf";
 import { rateLimit } from "@/lib/auth/rate-limit";
 import { recordAudit } from "@/lib/audit/log";
 import { problem, AppError } from "@/lib/http/problem";
@@ -16,12 +17,21 @@ export const dynamic = "force-dynamic";
  * tenant and sign them in. Never calls `provisionTenant` — self-signup is the
  * only path that mints a workspace.
  *
- * Unauthenticated by design, and **CSRF-exempt by construction**: the credential
- * is the token in the request BODY, not an ambient cookie, so a cross-site page
- * has nothing to forge with — the same reasoning as the claim-token path in
- * `app/api/claim/route.ts`. Throttled per IP so tokens can't be ground out.
+ * Unauthenticated by design, and exempt from the double-submit CSRF token: the
+ * credential is the token in the request BODY, not an ambient cookie, so a
+ * cross-site page has nothing to forge with — the same reasoning as the
+ * claim-token path in `app/api/claim/route.ts`. But unlike `/api/claim` this
+ * endpoint MINTS A SESSION, so it must still refuse cross-site requests or an
+ * attacker could log a victim into the attacker's workspace (login-CSRF, #237).
+ * Throttled per IP so tokens can't be ground out.
  */
 export async function POST(req: Request): Promise<Response> {
+  try {
+    assertSameSiteForSessionMint(req);
+  } catch (err) {
+    if (err instanceof AppError) return problem(err.status, err.title, err.detail);
+    throw err;
+  }
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
   let raw: unknown;

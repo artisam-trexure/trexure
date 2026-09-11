@@ -20,7 +20,11 @@ export const dynamic = "force-dynamic"; // never cache authenticated data
  *    here and doesn't need to be — the credential travels in the request body,
  *    not as an ambient cookie, so a cross-site page has nothing to forge with
  *    (same reasoning as the bearer API-key path on `/api/payments`, #202).
- *    Rate-limited per token so the endpoint can't be used to grind notes.
+ *    It also needs no login-CSRF guard (#237): unlike the invitation-accept and
+ *    employee-activate endpoints, this branch **never mints a session** — the
+ *    token authorizes exactly one claim submission and the response sets no
+ *    cookie, so a cross-site POST cannot leave the victim holding anyone else's
+ *    identity. Rate-limited per token so the endpoint can't be used to grind notes.
  * 2. **Receiver session** — the signed-in `Receiver` (not the tenant `User`
  *    session, so a tenant user cannot claim and vice-versa), CSRF-gated.
  *
