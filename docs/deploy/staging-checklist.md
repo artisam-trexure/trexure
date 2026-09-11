@@ -106,3 +106,4 @@ Set every key from [`.env.example`](../../.env.example) on **both** `web` and
 - [ ] **Archive verified** — `node scripts/spp-bootnode-verify.mjs` reports 0 discrepancies against the public RPC (see `docs/spp/bootnode.md`).
 - [ ] **Operator bootstrapped** — `./scripts/spp-setup.sh` with `SPP_BOOTNODE_URL` pointing at our bootnode; `GET /api/health` reports `checks.spp: true`.
 - [ ] **`.spp/` data dir backed up** — it is the operator's wallet (notes + keys).
+- [ ] **Per-tenant identities (`SPP_PER_TENANT_IDENTITIES=true`) only:** the Stellar CLI is on the web *and* worker services' `PATH` (provisioning runs `stellar keys add` from the app); `SPP_STELLAR_CONFIG_DIR` is `0700` on an encrypted volume (it holds each tenant's secret in plaintext, by design of `stellar keys`); tenant identities funded (`topUpTenantIdentity`) before their first deposit when `--sign-as` is unavailable.

@@ -19,6 +19,7 @@ const DIRECT_TENANT_MODELS = new Set([
   "ApiKey",
   "AnchorConfig",
   "ViewKey",
+  "TenantSppIdentity",
   "AuditLog",
   "DisclosureLink",
   "EmployeeRole",

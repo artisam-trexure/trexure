@@ -19,7 +19,7 @@ vi.mock("@/lib/env", () => ({
   },
 }));
 
-import { runSpp, sppOverview, sppNotes, sppKeys, sppArgs, SppOutcomeUnknownError, submittedTxHash, childEnv } from "@/lib/spp/cli";
+import { runSpp, sppOverview, sppNotes, sppKeys, sppArgs, SppOutcomeUnknownError, submittedTxHash, childEnv, sppSupportsSignAs, _resetSignAsSupport } from "@/lib/spp/cli";
 
 /** Await a rejection as a typed AppError (runSpp resolves to `unknown`, so `.catch` widens). */
 async function failure(p: Promise<unknown>): Promise<AppError> {
@@ -68,6 +68,35 @@ describe("sppArgs", () => {
     ]);
     expect(sppArgs(["version"])).not.toContain("--account");
   });
+
+  it("a tenant identity gets its own data dir and, when it differs from the owner, a --sign-as fee payer (#278)", () => {
+    const args = sppArgs(["deposit"], { account: "tenant-t1", dataDir: ".spp/data/tenants/t1", signAs: "trexure-op" });
+    expect(args).toContain(".spp/data/tenants/t1");
+    expect(args.slice(args.indexOf("--sign-as"), args.indexOf("--sign-as") + 2)).toEqual(["--sign-as", "trexure-op"]);
+    // owner == payer → no flag
+    expect(sppArgs(["deposit"], { account: "trexure-op", signAs: "trexure-op" })).not.toContain("--sign-as");
+  });
+});
+
+describe("sppSupportsSignAs (#278)", () => {
+  beforeEach(() => _resetSignAsSupport());
+
+  it("is true when `spp --help` advertises --sign-as, false otherwise, and cached per process", async () => {
+    h.spawn.mockReturnValue(fakeChild({ stdout: "Usage: spp [OPTIONS]\n      --sign-as <SIGN_AS>  pay fees\n" }));
+    expect(await sppSupportsSignAs()).toBe(true);
+    expect(await sppSupportsSignAs()).toBe(true);
+    expect(h.spawn).toHaveBeenCalledTimes(1);
+    _resetSignAsSupport();
+    h.spawn.mockReturnValue(fakeChild({ stdout: "Usage: spp [OPTIONS]\n      --account <ACCOUNT>\n" }));
+    expect(await sppSupportsSignAs()).toBe(false);
+  });
+
+  it("is false when the binary is missing", async () => {
+    const child = fakeChild({ hang: true });
+    h.spawn.mockReturnValue(child);
+    setTimeout(() => child.emit("error", new Error("ENOENT")), 0);
+    expect(await sppSupportsSignAs()).toBe(false);
+  });
 });
 
 describe("runSpp", () => {
@@ -93,6 +122,11 @@ describe("runSpp", () => {
     expect(err.status).toBe(502);
     expect(err.detail).toContain("Failed to find config identity");
     expect(err.detail).not.toContain("trexure-op");
+  });
+
+  it("returns null for a command that succeeds without printing a result (e.g. onboard)", async () => {
+    h.spawn.mockReturnValue(fakeChild({ stdout: "", stderr: '{"message":"Registration confirmed: ' + "a".repeat(64) + '"}\n' }));
+    expect(await runSpp(["onboard", "--accept"], { account: "t" })).toBeNull();
   });
 
   it("maps a stdout that is not JSON to a 502", async () => {

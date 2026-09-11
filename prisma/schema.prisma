@@ -126,8 +126,31 @@ model Tenant {
   yieldPositions   YieldPosition[]
   webhookEndpoints WebhookEndpoint[]
   invitations      Invitation[]
+  sppIdentity      TenantSppIdentity?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
+}
+
+// Per-tenant Stellar Private Payments identity (#278). SPP privacy keys derive
+// deterministically from an Ed25519 signature by a Stellar account, so one
+// Stellar keypair per tenant = one SPP identity per tenant: tenant A's pool
+// notes are cryptographically separate from tenant B's. The secret is stored
+// AES-GCM-encrypted under MASTER_ENCRYPTION_KEY (same envelope as ViewKey) and
+// also registered as a `stellar keys` alias in SPP_STELLAR_CONFIG_DIR, which
+// the CLI signs with. Payments record which identity funded them
+// (`Payment.sppIdentityId`, null = the platform operator).
+model TenantSppIdentity {
+  id                 String    @id @default(cuid())
+  tenantId           String    @unique
+  tenant             Tenant    @relation(fields: [tenantId], references: [id])
+  alias              String    @unique // `stellar keys` alias, e.g. tenant-<tenantId>
+  publicKey          String    @unique // G…
+  encryptedSecret    Bytes
+  secretNonce        Bytes
+  onboardedAt        DateTime?
+  registrationTxHash String?
+  payments           Payment[]
+  createdAt          DateTime  @default(now())
 }
 
 model User {
@@ -263,6 +286,12 @@ model Payment {
   sppPayoutState    String? // "PENDING_RECONCILIATION" | null
   sppPayoutTxHash   String?
   sppPayoutLockedAt DateTime?
+  // #278: which SPP identity holds this payout's note. null = the platform
+  // operator (rows funded before per-tenant identities, or with the flag off).
+  sppIdentityId     String?
+  // Restrict: an identity holds live notes; it must not be deletable while
+  // payments reference it (SET NULL would silently re-own them to the operator).
+  sppIdentity       TenantSppIdentity? @relation(fields: [sppIdentityId], references: [id], onDelete: Restrict)
   receiverId        String?
   receiver          Receiver?       @relation(fields: [receiverId], references: [id])
   // Claimable note re-shown to the payer, encrypted under the tenant view key

@@ -9,6 +9,8 @@ import type { PoolDepositInput, PoolWithdrawInput } from "@/lib/validation/pool"
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
 import { sppDeposit, sppWithdraw, sppTransfer, sppIsRegistered } from "@/lib/spp/rail";
+import { ensureTenantIdentity, identityForPayment } from "@/lib/spp/identity";
+import { operatorIdentity } from "@/lib/spp/cli";
 import { SppOutcomeUnknownError } from "@/lib/spp/cli";
 import { submitDeposit } from "./deposit";
 import { submitWithdraw } from "./withdraw";
@@ -151,8 +153,10 @@ export function stroopsToXlm(stroops: bigint): string {
 
 export type RailDepositResult = PoolDepositResult & {
   rail: PayoutRail;
-  /** SPP only: the operator's SPP note commitment created by the deposit. */
+  /** SPP only: the SPP note commitment created by the deposit. */
   sppCommitment?: string;
+  /** SPP only (#278): the tenant identity that owns the note; undefined = platform operator. */
+  sppIdentityId?: string;
 };
 
 /**
@@ -164,18 +168,20 @@ export type RailDepositResult = PoolDepositResult & {
  */
 export async function createRailDeposit(
   input: PoolDepositInput,
-  opts?: { skipCapacityCheck?: boolean },
+  opts?: { skipCapacityCheck?: boolean; /** #278: fund from this tenant's own SPP identity when per-tenant identities are on. */ tenantId?: string },
 ): Promise<RailDepositResult> {
   if (!env.ENABLE_SPP_RAIL) return { rail: "TREXURE_POOL", ...(await createPoolDeposit(input, opts)) };
 
   const amountStroops = xlmToStroops(input.amount);
-  const res = await sppDeposit(input.amount);
+  const identity = env.SPP_PER_TENANT_IDENTITIES && opts?.tenantId ? await ensureTenantIdentity(opts.tenantId) : null;
+  const res = await sppDeposit(input.amount, identity ?? operatorIdentity());
   const claimNote: Note = generateNote(amountStroops);
   return {
     rail: "SPP",
     note: serializeNote(claimNote),
     commitment: hex32(claimNote.commitment),
     sppCommitment: res.commitment ?? undefined,
+    sppIdentityId: identity?.id,
     amount: input.amount,
     txHash: res.txHash,
     ledger: res.ledger,
@@ -214,7 +220,7 @@ export async function chooseSppPayoutMode(recipient: string, forcePublic = false
 }
 
 export async function createRailWithdraw(input: {
-  payment: { id: string; rail: PayoutRail };
+  payment: { id: string; rail: PayoutRail; tenantId: string; sppIdentityId?: string | null };
   note: string;
   recipient: string;
   /** Bank/custody path: the recipient must receive PUBLIC XLM (#269). */
@@ -245,7 +251,9 @@ export async function createRailWithdraw(input: {
   if (marked.count !== 1) throw new AppError(409, "Already claimed", "This note has already been claimed.");
 
   try {
-    const args = { amountXlm: stroopsToXlm(note.amount), recipient: input.recipient, timeoutMs: input.sppTimeoutMs };
+    // #278: pay from the identity that holds this payout's note (the platform operator for older rows).
+    const identity = await identityForPayment({ sppIdentityId: input.payment.sppIdentityId ?? null, tenantId: input.payment.tenantId });
+    const args = { amountXlm: stroopsToXlm(note.amount), recipient: input.recipient, timeoutMs: input.sppTimeoutMs, identity };
     const res = mode === "transfer" ? await sppTransfer(args) : await sppWithdraw(args);
     return { ...res, mode };
   } catch (err) {

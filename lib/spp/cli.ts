@@ -15,15 +15,23 @@ import { logger } from "@/lib/log";
  * SPP privacy keys — see docs/spp/README.md for the custody model).
  *
  * Output contract, verified against real runs (fixtures in `__fixtures__/`):
- * - stdout: exactly ONE pretty-printed JSON object — the command's result;
+ * - stdout: exactly ONE pretty-printed JSON object — the command's result
+ *   (a few commands, e.g. `onboard`, print nothing on success → `null`);
  * - stderr: streamed JSON log lines, and on failure a final `Error: …` line;
  * - exit code 0 on success, 1 on failure.
  * The CLI redacts the account alias in its own logs; we never add it back.
  */
 
+/** A successful run's parsed result; `null` when the command printed nothing (e.g. `onboard`). */
+export type SppRunResult<T> = T | null;
+
 export type SppRunOptions = {
   /** `stellar keys` alias to act as. Omit for account-less commands (`version`, `config`). */
   account?: string;
+  /** Wallet/indexer directory. Defaults to the platform operator's; per-tenant identities get their own (#278). */
+  dataDir?: string;
+  /** Separate fee-payer alias (`--sign-as`, upstream ≥ 2026-09-10). Only passed when the installed CLI supports it. */
+  signAs?: string;
   /** A proof takes ~15 s on a laptop; sync can add ~20 s. */
   timeoutMs?: number;
 };
@@ -75,16 +83,41 @@ function expandHome(p: string): string {
 }
 
 /** The argv passed to `spp` — exported so the exact invocation is testable. */
-export function sppArgs(command: string[], opts: { account?: string } = {}): string[] {
+export function sppArgs(command: string[], opts: { account?: string; dataDir?: string; signAs?: string } = {}): string[] {
   const args = [
     "--json",
-    "--data-dir", env.SPP_DATA_DIR,
+    "--data-dir", opts.dataDir ?? env.SPP_DATA_DIR,
     "--stellar-config-dir", env.SPP_STELLAR_CONFIG_DIR,
     // Must be explicit: the release binary's built-in default is a GitHub-runner path.
     "--circuits-dir", expandHome(env.SPP_CIRCUITS_DIR),
   ];
   if (opts.account) args.push("--account", opts.account);
+  if (opts.signAs && opts.signAs !== opts.account) args.push("--sign-as", opts.signAs);
   return [...args, ...command];
+}
+
+let signAsSupport: Promise<boolean> | null = null;
+/**
+ * Does the installed `spp` accept `--sign-as`? Added upstream on 2026-09-10
+ * (#576), after the cli-v0.1.2 release, so it is detected from `spp --help`
+ * once per process rather than assumed. Without it a tenant identity simply
+ * pays its own fees.
+ */
+export function sppSupportsSignAs(): Promise<boolean> {
+  if (!signAsSupport) {
+    signAsSupport = new Promise<boolean>((resolve) => {
+      let out = "";
+      const child = spawn(env.SPP_BIN, ["--help"], { stdio: ["ignore", "pipe", "pipe"], env: childEnv() });
+      child.stdout.on("data", (d: Buffer) => (out += d.toString()));
+      child.on("error", () => resolve(false));
+      child.on("close", () => resolve(/--sign-as/.test(out)));
+    });
+  }
+  return signAsSupport;
+}
+/** Test hook. */
+export function _resetSignAsSupport(): void {
+  signAsSupport = null;
 }
 
 /** The last `Error: …` line the CLI printed, with the operator alias scrubbed. */
@@ -97,7 +130,13 @@ function failureDetail(stderr: string, alias: string | undefined): string {
 
 /** Spawn `spp <command>` and return its parsed JSON result. Throws AppError(502) on any failure. */
 export async function runSpp<T = unknown>(command: string[], opts: SppRunOptions = {}): Promise<T> {
-  const args = sppArgs(command, { account: opts.account });
+  const { result } = await runSppRaw<T>(command, opts);
+  return result as T;
+}
+
+/** Like `runSpp`, but also returns stderr (the CLI's JSON log lines) for commands whose facts only appear there. */
+export async function runSppRaw<T = unknown>(command: string[], opts: SppRunOptions = {}): Promise<{ result: SppRunResult<T>; stderr: string }> {
+  const args = sppArgs(command, { account: opts.account, dataDir: opts.dataDir, signAs: opts.signAs });
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const started = Date.now();
 
@@ -133,15 +172,17 @@ export async function runSpp<T = unknown>(command: string[], opts: SppRunOptions
     });
   });
 
-  let parsed: T;
-  try {
-    parsed = JSON.parse(stdout) as T;
-  } catch {
-    logger.error({ command: command[0], stdoutBytes: stdout.length }, "spp.output.unparseable");
-    throw new AppError(502, "SPP rail error", `spp ${command[0]} returned no JSON result`);
+  let parsed: SppRunResult<T> = null;
+  if (stdout.trim().length > 0) {
+    try {
+      parsed = JSON.parse(stdout) as T;
+    } catch {
+      logger.error({ command: command[0], stdoutBytes: stdout.length }, "spp.output.unparseable");
+      throw new AppError(502, "SPP rail error", `spp ${command[0]} returned no JSON result`);
+    }
   }
   logger.info({ command: command[0], ms: Date.now() - started }, "spp.command.ok");
-  return parsed;
+  return { result: parsed, stderr };
 }
 
 // ---------------------------------------------------------------------------
@@ -194,21 +235,29 @@ export type SppNotes = {
 
 export type SppKeys = { account: string; note_public_key: string; encryption_public_key: string };
 
-const operator = () => env.SPP_ACCOUNT_ALIAS;
+/**
+ * Who acts: a `stellar keys` alias + its wallet directory. The platform
+ * operator by default; a tenant identity (#278) when per-tenant identities are
+ * on. `signAs` names the fee-payer when it differs from the note owner.
+ */
+export type SppIdentity = { account: string; dataDir: string; signAs?: string };
+export const operatorIdentity = (): SppIdentity => ({ account: env.SPP_ACCOUNT_ALIAS, dataDir: env.SPP_DATA_DIR });
 
-/** Pools, balances, contracts and registration status for the operator. Syncs the local indexer first. */
-export function sppOverview(opts: Pick<SppRunOptions, "timeoutMs"> = {}): Promise<SppOverview> {
-  return runSpp<SppOverview>(["overview"], { account: operator(), ...opts });
+/** Pools, balances, contracts and registration status. Syncs the local indexer first. */
+export function sppOverview(opts: Pick<SppRunOptions, "timeoutMs"> & { identity?: SppIdentity } = {}): Promise<SppOverview> {
+  const id = opts.identity ?? operatorIdentity();
+  return runSpp<SppOverview>(["overview"], { account: id.account, dataDir: id.dataDir, timeoutMs: opts.timeoutMs });
 }
 
-/** The operator's notes, newest first. */
-export function sppNotes(opts: { unspent?: boolean } & Pick<SppRunOptions, "timeoutMs"> = {}): Promise<SppNotes> {
+/** Notes, newest first. */
+export function sppNotes(opts: { unspent?: boolean; identity?: SppIdentity } & Pick<SppRunOptions, "timeoutMs"> = {}): Promise<SppNotes> {
   const cmd = ["notes"];
   if (opts.unspent) cmd.push("--unspent");
-  return runSpp<SppNotes>(cmd, { account: operator(), timeoutMs: opts.timeoutMs });
+  const id = opts.identity ?? operatorIdentity();
+  return runSpp<SppNotes>(cmd, { account: id.account, dataDir: id.dataDir, timeoutMs: opts.timeoutMs });
 }
 
-/** The operator's SPP note (BN254) and encryption (X25519) public keys. */
-export function sppKeys(): Promise<SppKeys> {
-  return runSpp<SppKeys>(["keys"], { account: operator() });
+/** SPP note (BN254) and encryption (X25519) public keys. */
+export function sppKeys(identity: SppIdentity = operatorIdentity()): Promise<SppKeys> {
+  return runSpp<SppKeys>(["keys"], { account: identity.account, dataDir: identity.dataDir });
 }

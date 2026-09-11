@@ -6,7 +6,7 @@ import { env } from "@/lib/env";
 import { AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
 import { redisConnection } from "@/lib/queue";
-import { runSpp, sppNotes, type SppNote } from "./cli";
+import { runSpp, sppNotes, operatorIdentity, type SppNote, type SppIdentity } from "./cli";
 
 /**
  * The SPP implementation of the two things the pool-wallet payout spine does
@@ -78,19 +78,20 @@ export async function ledgerOf(txHash: string): Promise<number> {
 // processes sharing the operator) never overlap.
 // ---------------------------------------------------------------------------
 
-let chain: Promise<void> = Promise.resolve();
-const LOCK_KEY = () => `spp:op:${env.SPP_ACCOUNT_ALIAS}`;
+const chains = new Map<string, Promise<void>>();
+const LOCK_KEY = (alias: string) => `spp:op:${alias}`;
 const LOCK_TTL_MS = 180_000;
 
-async function withOperatorLock<T>(fn: () => Promise<T>): Promise<T> {
-  const prev = chain;
+async function withOperatorLock<T>(fn: () => Promise<T>, alias: string = env.SPP_ACCOUNT_ALIAS): Promise<T> {
+  // One chain per identity: tenant A's proof need not wait for tenant B's (#278).
+  const prev = chains.get(alias) ?? Promise.resolve();
   let release!: () => void;
-  chain = new Promise<void>((r) => (release = r));
+  chains.set(alias, new Promise<void>((r) => (release = r)));
   await prev;
   try {
     const token = `${process.pid}-${Date.now()}-${Math.random()}`;
     const deadline = Date.now() + LOCK_TTL_MS;
-    while ((await redisConnection.set(LOCK_KEY(), token, "PX", LOCK_TTL_MS, "NX")) !== "OK") {
+    while ((await redisConnection.set(LOCK_KEY(alias), token, "PX", LOCK_TTL_MS, "NX")) !== "OK") {
       if (Date.now() > deadline) throw new AppError(503, "SPP rail busy", "Another SPP operation is still running; retry shortly.");
       await new Promise((r) => setTimeout(r, 500));
     }
@@ -101,7 +102,7 @@ async function withOperatorLock<T>(fn: () => Promise<T>): Promise<T> {
       await redisConnection.eval(
         `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`,
         1,
-        LOCK_KEY(),
+        LOCK_KEY(alias),
         token,
       );
     }
@@ -113,6 +114,9 @@ async function withOperatorLock<T>(fn: () => Promise<T>): Promise<T> {
 /** Exported for tests. */
 export const _internal = { withOperatorLock };
 
+/** Serialise work on one identity (alias): its wallet is one SQLite DB, and provisioning must not race (#278). */
+export const withIdentityLock = <T>(alias: string, fn: () => Promise<T>): Promise<T> => withOperatorLock(fn, alias);
+
 // ---------------------------------------------------------------------------
 
 /**
@@ -120,12 +124,12 @@ export const _internal = { withOperatorLock };
  * the SPP pool. Returns the tx + the commitment of the note it created, found
  * as the newest unspent operator note whose ledger is the deposit's ledger.
  */
-export async function sppDeposit(amountXlm: string): Promise<SppDepositResult> {
+export async function sppDeposit(amountXlm: string, identity: SppIdentity = operatorIdentity()): Promise<SppDepositResult> {
   return withOperatorLock(async () => {
-    const before = await sppNotes({ unspent: true });
+    const before = await sppNotes({ unspent: true, identity });
     const seen = new Set(before.notes.map((n) => n.commitment));
 
-    const result = await runSpp<TxResult>(["deposit", env.SPP_POOL_CONTRACT_ID, amountXlm], { account: env.SPP_ACCOUNT_ALIAS });
+    const result = await runSpp<TxResult>(["deposit", env.SPP_POOL_CONTRACT_ID, amountXlm], { account: identity.account, dataDir: identity.dataDir, signAs: identity.signAs });
     const txHash = txHashOf(result, "deposit");
     const ledger = await ledgerOf(txHash);
 
@@ -133,7 +137,7 @@ export async function sppDeposit(amountXlm: string): Promise<SppDepositResult> {
     // bookkeeping — best-effort, never a reason to fail the deposit.
     let commitment: string | null = null;
     try {
-      const after = await sppNotes({ unspent: true });
+      const after = await sppNotes({ unspent: true, identity });
       const created = after.notes.filter((n) => !seen.has(n.commitment) && n.pool_contract_id === env.SPP_POOL_CONTRACT_ID);
       commitment = pickDepositNote(created, ledger)?.commitment ?? null;
       if (!commitment) logger.error({ txHash, ledger, created: created.length }, "spp.deposit.note_not_found");
@@ -142,7 +146,7 @@ export async function sppDeposit(amountXlm: string): Promise<SppDepositResult> {
     }
     logger.info({ txHash, ledger, commitment }, "spp.deposit.ok");
     return { txHash, ledger, commitment, explorerUrl: explorerUrl(txHash) };
-  });
+  }, identity.account);
 }
 
 /** Prefer the note created at the deposit's ledger; fall back to the single new note. Exported for tests. */
@@ -151,17 +155,18 @@ export function pickDepositNote(created: SppNote[], ledger: number): SppNote | u
 }
 
 /** Pay `amountXlm` from the operator's pool notes to the public `recipient` (G…). */
-export async function sppWithdraw(args: { amountXlm: string; recipient: string; timeoutMs?: number }): Promise<SppWithdrawResult> {
+export async function sppWithdraw(args: { amountXlm: string; recipient: string; timeoutMs?: number; identity?: SppIdentity }): Promise<SppWithdrawResult> {
+  const identity = args.identity ?? operatorIdentity();
   return withOperatorLock(async () => {
     const result = await runSpp<TxResult>(
       ["withdraw", env.SPP_POOL_CONTRACT_ID, args.amountXlm, "--to", args.recipient],
-      { account: env.SPP_ACCOUNT_ALIAS, timeoutMs: args.timeoutMs },
+      { account: identity.account, dataDir: identity.dataDir, signAs: identity.signAs, timeoutMs: args.timeoutMs },
     );
     const txHash = txHashOf(result, "withdraw");
     const ledger = await ledgerOf(txHash);
     logger.info({ txHash, ledger }, "spp.withdraw.ok"); // never the recipient
     return { txHash, ledger, explorerUrl: explorerUrl(txHash) };
-  });
+  }, identity.account);
 }
 
 // ---------------------------------------------------------------------------
@@ -192,15 +197,16 @@ export async function sppIsRegistered(address: string): Promise<boolean> {
 }
 
 /** Private transfer of `amountXlm` from the operator's pool notes to the recipient's SPP keys (looked up by G… address). */
-export async function sppTransfer(args: { amountXlm: string; recipient: string; timeoutMs?: number }): Promise<SppTransferResult> {
+export async function sppTransfer(args: { amountXlm: string; recipient: string; timeoutMs?: number; identity?: SppIdentity }): Promise<SppTransferResult> {
+  const identity = args.identity ?? operatorIdentity();
   return withOperatorLock(async () => {
     const result = await runSpp<TxResult>(
       ["transfer", env.SPP_POOL_CONTRACT_ID, args.amountXlm, "--to", args.recipient],
-      { account: env.SPP_ACCOUNT_ALIAS, timeoutMs: args.timeoutMs },
+      { account: identity.account, dataDir: identity.dataDir, signAs: identity.signAs, timeoutMs: args.timeoutMs },
     );
     const txHash = txHashOf(result, "transfer");
     const ledger = await ledgerOf(txHash);
     logger.info({ txHash, ledger }, "spp.transfer.ok"); // never the recipient
     return { txHash, ledger, explorerUrl: explorerUrl(txHash) };
-  });
+  }, identity.account);
 }

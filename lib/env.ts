@@ -95,6 +95,11 @@ const EnvSchema = z.object({
   SPP_ACCOUNT_ALIAS: z.string().min(1).default("trexure-op"),
   // Testnet native-XLM pool (policy `blocklist` only — no ASP approval needed).
   SPP_POOL_CONTRACT_ID: z.string().min(1).default("CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L"),
+  // #278: fund each tenant's pool notes from its OWN Stellar identity (one
+  // keypair per tenant, secret encrypted at rest + registered as a `stellar
+  // keys` alias) instead of the single platform operator. Off by default —
+  // existing rows keep the identity that funded them either way.
+  SPP_PER_TENANT_IDENTITIES: boolFromString.default(false),
   // SPP public-key registry (address book: G… → note + encryption keys). Read
   // directly via RPC to decide transfer-vs-withdraw at payout time (#269).
   SPP_REGISTRY_CONTRACT_ID: z.string().min(1).default("CBLPKFROCJVAD33GEYNIJJSTHTBGEXQSWIUMUJZ3BRB4AO5A7RY5Z7EA"),

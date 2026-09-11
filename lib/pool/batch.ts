@@ -173,7 +173,7 @@ export async function createPoolBatch(
   for (const receiver of input.receivers as PoolBatchReceiverInput[]) {
     const email = receiver.email ?? null;
     try {
-      const deposit = await createRailDeposit({ amount: receiver.amount }, { skipCapacityCheck: true });
+      const deposit = await createRailDeposit({ amount: receiver.amount }, { skipCapacityCheck: true, tenantId });
       const intentId = newIntentId();
       const shielded = await shieldDisbursement(viewKey, tenantName, receiver, intentId);
 
@@ -194,6 +194,7 @@ export async function createPoolBatch(
         rail: deposit.rail,
         sppCommitment: deposit.sppCommitment,
         sppDepositTxHash: deposit.rail === "SPP" ? deposit.txHash : undefined,
+        sppIdentityId: deposit.sppIdentityId,
         ...(shielded
           ? { encryptedPayload: shielded.encryptedPayload, payloadNonce: shielded.payloadNonce, proofHash: shielded.proofHash }
           : {}),

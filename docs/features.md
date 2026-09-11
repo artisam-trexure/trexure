@@ -5,6 +5,49 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Per-tenant SPP identities — #278
+
+One platform operator owned every tenant's pool notes: fine for a demo, wrong
+for a multi-tenant product (one compromised key drains everyone; tenants share
+a wallet). SPP keys derive deterministically from a Stellar account's
+signature, so one keypair per tenant is one SPP identity per tenant.
+
+**What landed**
+
+- `TenantSppIdentity` (secret AES-GCM under `MASTER_ENCRYPTION_KEY`, alias,
+  public key, onboarding state) + `Payment.sppIdentityId` (null = operator);
+  registered in `DIRECT_TENANT_MODELS`. Migration `add_tenant_spp_identity`.
+- `lib/spp/identity.ts`: `ensureTenantIdentity` — keypair → fund (testnet
+  friendbot) → `stellar keys add` (secret via stdin, never argv) → own data
+  dir + bootnode → `spp onboard --accept --register`; idempotent at every step
+  and resumable after a mid-way failure. `identityForPayment` resolves the
+  identity a row was funded from (409 if it belongs to another deployment).
+  `topUpTenantIdentity` = classic XLM payment from the operator.
+- CLI/rail plumbing: `SppIdentity { account, dataDir, signAs }` threads through
+  `runSpp` / deposit / withdraw / transfer / notes; the operator lock is now
+  per identity (tenant A's proof no longer waits for tenant B's). `--sign-as`
+  is **capability-detected** from `spp --help` (it post-dates the pinned
+  release): present → platform pays fees; absent → tenant pays its own.
+  `runSpp` now returns `null` for commands that print nothing on success
+  (`onboard`), and `runSppRaw` exposes stderr for facts that only appear there.
+- Dispatch: `createRailDeposit(…, { tenantId })` funds from the tenant identity
+  when `SPP_PER_TENANT_IDENTITIES=true` (default off) and records it;
+  `createRailWithdraw` pays from the recorded identity, so older operator-owned
+  rows keep working unchanged.
+- Tests: 5 identity cases (create/fund/alias-via-stdin/onboard/persist,
+  idempotent, no-sign-as, resume half-created, identityForPayment), 3 CLI
+  cases (argv, capability detection, missing binary), 3 dispatch cases;
+  tenant-isolation suite green with the new model. 164 tests across the touched suites.
+
+**Verified LIVE on testnet** (`scripts/spp-tenants-e2e.mts`): tenant A and a
+second tenant B each got their own identity (A resumed from a half-onboarded
+row); A's wallet shows only its 2 XLM note, B's only its 3 XLM; A's claim
+paid +2 XLM to the recipient **signed by tenant A's account** (fee 0.0166 XLM
+from A's balance — `--sign-as` correctly detected as unavailable on
+`cli-v0.1.2`); B's wallet untouched.
+
+---
+
 ## SPP payouts locked as "outcome unknown": worker reconciliation + admin actions — #279
 
 #273 deliberately keeps a claim **locked** when an SPP payout's outcome cannot

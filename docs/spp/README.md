@@ -45,12 +45,44 @@ blinding) from a **deterministic Ed25519 signature** over the fixed message
 `"Privacy Pool Key Derivation [v1]"` (SEP-53). Whoever holds the Stellar secret
 can derive them; a wallet UI is the demo app's choice, not the protocol's.
 
-Trexure therefore runs SPP as a **platform operator identity** whose Stellar
-secret is `STELLAR_SOURCE_SECRET` — the same account that already signs our
-pool transactions. The operator owns the notes in the pool; payouts are
-withdrawals (or, when the recipient has registered their own SPP keys,
-private transfers) from those notes. Per-tenant operator identities are a
-later phase.
+Trexure runs SPP as a **platform operator identity** whose Stellar secret is
+`STELLAR_SOURCE_SECRET` — the same account that already signs our pool
+transactions — and, with `SPP_PER_TENANT_IDENTITIES=true` (#278), as **one
+identity per tenant**: a fresh Stellar keypair is generated on the tenant's
+first SPP deposit, stored AES-GCM-encrypted under `MASTER_ENCRYPTION_KEY`
+(`TenantSppIdentity`, same envelope as `ViewKey`), registered as a `stellar
+keys` alias `tenant-<tenantId>` in `SPP_STELLAR_CONFIG_DIR`, given its own
+`spp` data dir (`$SPP_DATA_DIR/tenants/<tenantId>`), funded (friendbot on
+testnet), onboarded and registered. Tenant A's pool notes are then
+cryptographically separate from tenant B's and from the operator's; every
+payout records which identity holds its note (`Payment.sppIdentityId`, null =
+operator), and the withdraw pays from that identity — so rows funded before the
+flag keep working from the operator wallet.
+
+**Fees.** Upstream added `--sign-as` (a separate fee-payer account) on
+2026-09-10, *after* the pinned `cli-v0.1.2` release. `lib/spp/cli.ts` detects
+it from `spp --help` once per process: when present, the platform operator
+pays every tenant transaction's fee while the tenant owns the notes; when
+absent, the tenant identity pays from its own public balance — fund it on
+mainnet with `topUpTenantIdentity(tenantId, amountXlm)` (a classic payment
+from the operator). Deposits also come from the tenant identity's public
+balance, so the same top-up covers them.
+
+**Two operational consequences of per-tenant identities:**
+
+- The **web and worker processes need the Stellar CLI on `PATH`** (not just
+  the one-time setup script): provisioning a tenant runs `stellar keys add`
+  from the app. The repo pins one at `.localbin/stellar`; on the platform put
+  it on the service's `PATH` (staging checklist § E).
+- `SPP_STELLAR_CONFIG_DIR` holds every identity's secret **in plaintext**
+  (`identity/<alias>.toml` — that is how `stellar keys add` stores it; the AES
+  envelope protects only the database copy). Treat that directory, and every
+  data dir under `SPP_DATA_DIR`, as a wallet: `0700`, on an encrypted volume,
+  never in an image layer, backed up together with the database (the secrets
+  are recoverable from the DB; the notes re-sync from chain via the bootnode).
+- An identity that has funded payments **cannot be deleted** (`ON DELETE
+  RESTRICT`): its notes are live money. If it ever needs retiring, drain it
+  first.
 
 ## Integration surface
 

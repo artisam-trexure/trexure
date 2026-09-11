@@ -7,11 +7,20 @@ const h = vi.hoisted(() => ({
   sppWithdraw: vi.fn(),
   sppTransfer: vi.fn(),
   sppIsRegistered: vi.fn(),
+  ensureTenantIdentity: vi.fn(),
+  identityForPayment: vi.fn(),
   submitDeposit: vi.fn(),
   submitWithdraw: vi.fn(),
-  envMock: { ENABLE_SPP_RAIL: true } as { ENABLE_SPP_RAIL: boolean },
+  envMock: { ENABLE_SPP_RAIL: true, SPP_PER_TENANT_IDENTITIES: false } as { ENABLE_SPP_RAIL: boolean; SPP_PER_TENANT_IDENTITIES: boolean },
 }));
 vi.mock("@/lib/spp/rail", () => ({ sppDeposit: h.sppDeposit, sppWithdraw: h.sppWithdraw, sppTransfer: h.sppTransfer, sppIsRegistered: h.sppIsRegistered }));
+vi.mock("@/lib/spp/identity", () => ({ ensureTenantIdentity: h.ensureTenantIdentity, identityForPayment: h.identityForPayment }));
+vi.mock("@/lib/spp/cli", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/spp/cli")>()),
+  operatorIdentity: () => OPERATOR,
+}));
+const OPERATOR = { account: "trexure-op", dataDir: ".spp/data" };
+const TENANT_ID = { id: "sid_1", tenantId: "t", alias: "tenant-t", publicKey: "GT", onboardedAt: new Date(), account: "tenant-t", dataDir: ".spp/data/tenants/t", signAs: "trexure-op" };
 vi.mock("@/lib/spp/cli", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/spp/cli")>()) }));
 vi.mock("@/lib/pool/deposit", () => ({ submitDeposit: h.submitDeposit }));
 vi.mock("@/lib/pool/withdraw", () => ({ submitWithdraw: h.submitWithdraw }));
@@ -23,7 +32,12 @@ vi.mock("@/lib/pool/sync", () => ({
 // Keep the real env (DB URL etc.); only the flag is toggled per test.
 vi.mock("@/lib/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/env")>();
-  return { env: new Proxy(actual.env, { get: (t, k) => (k === "ENABLE_SPP_RAIL" ? h.envMock.ENABLE_SPP_RAIL : Reflect.get(t, k)) }) };
+  return {
+    env: new Proxy(actual.env, {
+      get: (t, k) =>
+        k === "ENABLE_SPP_RAIL" ? h.envMock.ENABLE_SPP_RAIL : k === "SPP_PER_TENANT_IDENTITIES" ? h.envMock.SPP_PER_TENANT_IDENTITIES : Reflect.get(t, k),
+    }),
+  };
 });
 vi.mock("@/lib/log", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -68,6 +82,9 @@ afterAll(async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   h.envMock.ENABLE_SPP_RAIL = true;
+  h.envMock.SPP_PER_TENANT_IDENTITIES = false;
+  h.ensureTenantIdentity.mockResolvedValue(TENANT_ID);
+  h.identityForPayment.mockImplementation(async (p: { sppIdentityId: string | null }) => (p.sppIdentityId ? TENANT_ID : OPERATOR));
   h.sppDeposit.mockResolvedValue({ txHash: "spp_dep", ledger: 10, commitment: "0xsppnote", explorerUrl: "https://x/spp_dep" });
   h.sppWithdraw.mockResolvedValue({ txHash: "spp_wd", ledger: 11, explorerUrl: "https://x/spp_wd" });
   h.sppTransfer.mockResolvedValue({ txHash: "spp_tr", ledger: 12, explorerUrl: "https://x/spp_tr" });
@@ -85,7 +102,8 @@ describe("stroopsToXlm", () => {
 describe("createRailDeposit", () => {
   it("on SPP: deposits via the operator, mints a Trexure claim note, and reports both commitments", async () => {
     const r = await createRailDeposit({ amount: "2.5" });
-    expect(h.sppDeposit).toHaveBeenCalledWith("2.5");
+    expect(h.sppDeposit).toHaveBeenCalledWith("2.5", OPERATOR);
+    expect(r.sppIdentityId).toBeUndefined();
     expect(h.submitDeposit).not.toHaveBeenCalled();
     expect(r.rail).toBe("SPP");
     expect(r.sppCommitment).toBe("0xsppnote");
@@ -115,13 +133,41 @@ describe("assertPoolCapacity", () => {
   });
 });
 
+describe("per-tenant identities (#278)", () => {
+  it("with SPP_PER_TENANT_IDENTITIES on, a deposit is funded from the tenant's own identity and records it", async () => {
+    h.envMock.SPP_PER_TENANT_IDENTITIES = true;
+    const r = await createRailDeposit({ amount: "2.5" }, { tenantId: "t" });
+    expect(h.ensureTenantIdentity).toHaveBeenCalledWith("t");
+    expect(h.sppDeposit).toHaveBeenCalledWith("2.5", TENANT_ID);
+    expect(r.sppIdentityId).toBe("sid_1");
+  });
+
+  it("with the flag off (or no tenantId) the platform operator funds it and no identity is recorded", async () => {
+    h.envMock.SPP_PER_TENANT_IDENTITIES = true;
+    await createRailDeposit({ amount: "2.5" });
+    expect(h.ensureTenantIdentity).not.toHaveBeenCalled();
+    expect(h.sppDeposit).toHaveBeenLastCalledWith("2.5", OPERATOR);
+  });
+
+  it("a withdraw pays from the identity that funded the payout — tenant rows via the tenant, older rows via the operator", async () => {
+    const dep = await createRailDeposit({ amount: "2.5" });
+    const tenantRow = { ...(await paymentFor(dep.note, "SPP")), sppIdentityId: "sid_1" };
+    await createRailWithdraw({ payment: tenantRow, note: dep.note, recipient: "G1" });
+    expect(h.sppWithdraw).toHaveBeenLastCalledWith(expect.objectContaining({ identity: TENANT_ID }));
+    const dep2 = await createRailDeposit({ amount: "2.5" });
+    const oldRow = await paymentFor(dep2.note, "SPP");
+    await createRailWithdraw({ payment: oldRow, note: dep2.note, recipient: "G1" });
+    expect(h.sppWithdraw).toHaveBeenLastCalledWith(expect.objectContaining({ identity: OPERATOR }));
+  });
+});
+
 describe("createRailWithdraw payout mode (#269)", () => {
   it("pays a registry-registered recipient with a private TRANSFER and records the mode", async () => {
     h.sppIsRegistered.mockResolvedValue(true);
     const dep = await createRailDeposit({ amount: "2.5" });
     const payment = await paymentFor(dep.note, "SPP");
     const r = await createRailWithdraw({ payment, note: dep.note, recipient: "GREG" });
-    expect(h.sppTransfer).toHaveBeenCalledWith({ amountXlm: "2.5", recipient: "GREG" });
+    expect(h.sppTransfer).toHaveBeenCalledWith({ amountXlm: "2.5", recipient: "GREG", timeoutMs: undefined, identity: OPERATOR });
     expect(h.sppWithdraw).not.toHaveBeenCalled();
     expect(r).toMatchObject({ txHash: "spp_tr", mode: "transfer" });
     expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).sppPayoutMode).toBe("transfer");
@@ -172,7 +218,7 @@ describe("createRailWithdraw", () => {
     const dep = await createRailDeposit({ amount: "2.5" });
     const payment = await paymentFor(dep.note, "SPP");
     const r = await createRailWithdraw({ payment, note: dep.note, recipient: "GRECIPIENT" });
-    expect(h.sppWithdraw).toHaveBeenCalledWith({ amountXlm: "2.5", recipient: "GRECIPIENT" });
+    expect(h.sppWithdraw).toHaveBeenCalledWith({ amountXlm: "2.5", recipient: "GRECIPIENT", timeoutMs: undefined, identity: OPERATOR });
     expect(r.txHash).toBe("spp_wd");
     const row = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
     expect(row.poolNullifierHash).toBe(hex32(parseNote(dep.note).nullifierHash));
