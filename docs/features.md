@@ -5,6 +5,51 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Stellar Private Payments rail — P2: deposit + withdraw on the payout path — #268
+
+Second phase of epic #266. With `ENABLE_SPP_RAIL=true` the product money paths
+— batch disbursement, payroll runs, receiver wallet/bank claims — move value
+through Stellar Private Payments instead of our own 16-leaf pool, without
+changing any caller's contract.
+
+**What landed**
+
+- Schema: `enum PayoutRail { TREXURE_POOL, SPP }`, `Payment.rail` (default
+  `TREXURE_POOL`), `Payment.sppCommitment`, `Payment.sppDepositTxHash`
+  (migration `add_payment_rail`).
+- `lib/spp/rail.ts` — `sppDeposit(amount)` / `sppWithdraw({amount, recipient})`
+  over the P1 wrapper. The CLI returns only `[{ txHash }]` (fixture captured), so
+  the ledger is read back from RPC and the new note's commitment is found as
+  the note that appeared at the deposit's ledger. Operations on one operator
+  are serialised: in-process mutex + Redis lock `spp:op:<alias>` (180 s TTL,
+  compare-and-delete release) — one `--data-dir` is one SQLite wallet.
+- `lib/pool/service.ts` — rail-aware `createRailDeposit` / `createRailWithdraw`
+  used by `createPoolBatch` and the claim paths. On SPP the deposit goes into
+  the **operator's** pool balance and a fresh Trexure note is minted as the
+  claim credential, so the Payment row is keyed on its commitment exactly as
+  before (claim links, receiver login, in-app inbox unchanged). Withdraw
+  dispatches on the *Payment's* rail, so switching rails keeps paying old rows
+  from the pool that holds their money. **The Payment row is the nullifier set
+  on SPP**: the claim is marked atomically before the withdraw and rolled back
+  if it throws; a concurrent second claim gets 409. `assertPoolCapacity` is a
+  no-op on SPP. The standalone `/pool` demo cards stay on our own pool (no
+  Payment row to act as the nullifier set) — documented.
+- Receipt: pool-wallet receipts gain `pool: { kind, contractId, depositTxHash?,
+  commitment? }`; the ONCHAIN leg's `contractId` is the SPP pool on SPP rows.
+  `/pool` shows which pool is active.
+- Tests: 9 (rail module, lock) + 8 DB-backed dispatch cases (atomic claim,
+  double-claim 409, rollback on failure, flag-off 409, own-pool dispatch with
+  the flag on) + batch persistence cases; 407 tests across the touched suites.
+- `scripts/spp-e2e.mts` — opt-in live run.
+
+**Verified LIVE on testnet through the product path:** 1-receiver batch →
+SPP deposit `1ab92343…` (19 s) → wallet claim = SPP withdraw `40701c70…`
+(16 s) → recipient balance 10000 → **10001.5 XLM**, Payment `SETTLED`,
+`rail=SPP`, both commitments + both txs persisted, receipt `pool.kind="spp"`,
+double-claim → 409. Flag off: existing pool suites byte-identical.
+
+---
+
 ## Stellar Private Payments rail — P1 foundation — #267
 
 First phase of epic #266: adopt **Stellar Private Payments** (Nethermind's

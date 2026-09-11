@@ -3,12 +3,12 @@ import { Keypair } from "@stellar/stellar-sdk";
 
 // Mock the network + ZK withdraw and the mock-anchor HTTP hop; the DB, reconcile
 // matcher, and receipt builder all run for real.
-const { createPoolWithdraw, triggerMockPayout } = vi.hoisted(() => ({
-  createPoolWithdraw: vi.fn(),
+const { createRailWithdraw, triggerMockPayout } = vi.hoisted(() => ({
+  createRailWithdraw: vi.fn(),
   triggerMockPayout: vi.fn(),
 }));
 vi.mock("@/lib/pool/service", () => ({
-  createPoolWithdraw,
+  createRailWithdraw,
   custodyAddress: () => "GCUSTODYTEST0000000000000000000000000000000000000000000",
 }));
 vi.mock("@/lib/anchor/mock", () => ({ triggerMockPayout }));
@@ -67,7 +67,7 @@ async function seed() {
 }
 
 beforeEach(async () => {
-  createPoolWithdraw.mockReset().mockResolvedValue({
+  createRailWithdraw.mockReset().mockResolvedValue({
     txHash: "txwithdraw1",
     ledger: 99,
     explorerUrl: "https://stellar.expert/explorer/testnet/tx/txwithdraw1",
@@ -143,13 +143,13 @@ describe("wallet claim (P4)", () => {
 
   it("rejects a double-claim (409) without withdrawing again", async () => {
     await submitClaim({ receiverId }, { note: noteString, payout: { method: "wallet", address: G } });
-    expect(createPoolWithdraw).toHaveBeenCalledTimes(1);
+    expect(createRailWithdraw).toHaveBeenCalledTimes(1);
 
     await expect(
       submitClaim({ receiverId }, { note: noteString, payout: { method: "wallet", address: G } }),
     ).rejects.toMatchObject({ status: 409 });
     // The spent-nullifier pre-check short-circuits before any second withdraw.
-    expect(createPoolWithdraw).toHaveBeenCalledTimes(1);
+    expect(createRailWithdraw).toHaveBeenCalledTimes(1);
   });
 
   // #184 — the account-free path: authorization is the emailed link, so the
@@ -174,7 +174,7 @@ describe("wallet claim (P4)", () => {
         { note: noteString, payout: { method: "wallet", address: G } },
       ),
     ).rejects.toMatchObject({ status: 404 });
-    expect(createPoolWithdraw).not.toHaveBeenCalled();
+    expect(createRailWithdraw).not.toHaveBeenCalled();
   });
 
   it("404s when no disbursement matches the note", async () => {
@@ -185,7 +185,7 @@ describe("wallet claim (P4)", () => {
     await expect(
       submitClaim({ receiverId }, { note: orphan, payout: { method: "wallet", address: G } }),
     ).rejects.toMatchObject({ status: 404 });
-    expect(createPoolWithdraw).not.toHaveBeenCalled();
+    expect(createRailWithdraw).not.toHaveBeenCalled();
   });
 });
 
@@ -236,6 +236,6 @@ describe("bank claim (P5)", () => {
     const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { legs: true } });
     expect(payment.status).toBe("FAILED");
     expect(payment.legs.find((l) => l.legType === "ONCHAIN")?.status).toBe("CONFIRMED");
-    expect(createPoolWithdraw).toHaveBeenCalledTimes(1);
+    expect(createRailWithdraw).toHaveBeenCalledTimes(1);
   });
 });

@@ -93,6 +93,51 @@ Upstream is Apache-2.0. `tools/circuit-compiler` is GPLv3 (we don't ship it).
 **server-side**, so we don't distribute them; a legal read is still owed before
 any client-side bundle.
 
+## How money moves on the SPP rail (P2, #268)
+
+The product paths — batch disbursement, payroll, receiver claims — call two
+rail-aware service functions in `lib/pool/service.ts`:
+
+- **`createRailDeposit(amount)`** — on SPP: `spp deposit` from the operator's
+  public balance into the pool (the operator's note IS the pool balance), then
+  mint a fresh **Trexure note** used purely as the claim credential. The
+  Payment row is keyed on the Trexure note's commitment exactly as on our own
+  pool, so the claim flow (claim link, receiver login, in-app inbox) is
+  unchanged; the SPP facts (`sppCommitment`, `sppDepositTxHash`) sit beside it
+  and `rail = SPP` says which pool holds the money.
+- **`createRailWithdraw({ payment, note, recipient })`** — dispatches on the
+  **Payment's** rail, not the flag, so switching rails keeps paying old rows
+  from the pool that has their funds. On SPP: `spp withdraw --to <recipient>`
+  spends whichever operator notes cover the amount (2-in/2-out with change) —
+  deposits and withdrawals are not 1:1 on-chain. There is no on-chain nullifier
+  tied to the Trexure note, so **the Payment row is the nullifier set**: the
+  claim is marked atomically (`poolNullifierHash` null → set) before the
+  withdraw. It is rolled back **only on a clean pre-submission failure** (the
+  CLI exited non-zero without ever logging a submitted tx). On a **timeout**
+  (killing the CLI mid-confirmation does not un-submit its transaction) or a
+  failure after `transaction_submitted`, `runSpp` throws
+  `SppOutcomeUnknownError` and the claim **stays locked**: the caller gets a
+  distinct 502 "Payout outcome unknown … do not retry", and an error log with
+  the paymentId + txHash for an operator to reconcile. A concurrent second
+  claim gets 409 either way. Reading the ledger back from RPC is best-effort
+  (a `0` ledger on a leg is logged, never a reason to fail a confirmed payout).
+
+The standalone `/pool` cards (single deposit → claim by note, `runPoolDemo`)
+stay on our own pool on purpose — they have no Payment row to act as the
+nullifier set.
+
+Operations on one operator are serialised (in-process mutex + a Redis lock
+`spp:op:<alias>`, 180 s TTL) because one `--data-dir` is one SQLite wallet.
+
+Receipts: the pool-wallet receipt keeps `rail: "pool-wallet"` and gains a
+`pool` block — `{ kind: "spp" | "trexure", contractId, depositTxHash?,
+commitment? }` — so an auditor can follow both the funding deposit and the
+payout on the explorer.
+
+Live E2E (opt-in): `ENABLE_SPP_RAIL=true pnpm exec tsx --conditions=react-server
+scripts/spp-e2e.mts` — batch deposit → wallet claim → recipient balance rises →
+double-claim 409.
+
 ## Phases
 
 P1 #267 foundation (this) · P2 #268 payout path · P3 #269 private transfer ·

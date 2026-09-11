@@ -2,11 +2,11 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 
 // Mock the network-hitting deposit + the contract-id lookup so the service test
 // exercises only persistence + partial-failure logic against the real DB.
-const { createPoolDeposit, assertPoolCapacity } = vi.hoisted(() => ({
-  createPoolDeposit: vi.fn(),
+const { createRailDeposit, assertPoolCapacity } = vi.hoisted(() => ({
+  createRailDeposit: vi.fn(),
   assertPoolCapacity: vi.fn(),
 }));
-vi.mock("@/lib/pool/service", () => ({ createPoolDeposit, assertPoolCapacity }));
+vi.mock("@/lib/pool/service", () => ({ createRailDeposit, assertPoolCapacity, activeRail: () => "TREXURE_POOL" }));
 vi.mock("@/lib/pool/sync", () => ({ poolContractId: () => "CPOOLTEST" }));
 
 import { prisma } from "@/lib/db";
@@ -22,6 +22,7 @@ const RECEIVER_EMAIL = "batch-onplatform@example.com";
 function depositFor(amount: string) {
   if (amount === "999") throw new Error("simulated deposit failure");
   return {
+    rail: "TREXURE_POOL" as const,
     note: `trexure-note-v1-${amount}`,
     commitment: `0xcommit${amount}`,
     amount,
@@ -43,7 +44,7 @@ beforeAll(async () => {
     update: {},
     create: { id: RECEIVER, email: RECEIVER_EMAIL, passwordHash: "x" },
   });
-  createPoolDeposit.mockImplementation(async ({ amount }: { amount: string }) => depositFor(amount));
+  createRailDeposit.mockImplementation(async ({ amount }: { amount: string }) => depositFor(amount));
 });
 
 afterAll(async () => {
@@ -57,6 +58,33 @@ afterAll(async () => {
 });
 
 describe("createPoolBatch", () => {
+  it("persists the rail + SPP facts when the deposit ran on Stellar Private Payments (#268)", async () => {
+    createRailDeposit.mockImplementationOnce(async ({ amount }: { amount: string }) => ({
+      ...depositFor(amount),
+      rail: "SPP" as const,
+      sppCommitment: "0xspp_note_commitment",
+      txHash: "spp_deposit_tx",
+    }));
+    const res = await createPoolBatch(TENANT, USER, { receivers: [{ ref: "Spp", amount: "3" }] });
+    const ok = res.results[0];
+    expect(ok?.ok).toBe(true);
+    const row = await prisma.payment.findUniqueOrThrow({ where: { id: ok!.ok ? ok!.paymentId : "" } });
+    expect(row.rail).toBe("SPP");
+    expect(row.sppCommitment).toBe("0xspp_note_commitment");
+    expect(row.sppDepositTxHash).toBe("spp_deposit_tx");
+    // The claim credential is still a Trexure note keyed by ITS commitment.
+    expect(row.poolCommitment).not.toBe("0xspp_note_commitment");
+  });
+
+  it("defaults to our own pool: rail TREXURE_POOL and no SPP facts", async () => {
+    const res = await createPoolBatch(TENANT, USER, { receivers: [{ ref: "Own", amount: "2" }] });
+    const ok = res.results[0];
+    const row = await prisma.payment.findUniqueOrThrow({ where: { id: ok!.ok ? ok!.paymentId : "" } });
+    expect(row.rail).toBe("TREXURE_POOL");
+    expect(row.sppCommitment).toBeNull();
+    expect(row.sppDepositTxHash).toBeNull();
+  });
+
   it("creates a PaymentBatch + N child Payments and returns N notes", async () => {
     const res = await createPoolBatch(TENANT, USER, {
       receivers: [

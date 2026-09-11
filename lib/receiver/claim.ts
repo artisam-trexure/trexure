@@ -3,7 +3,8 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/http/problem";
 import { parseNote } from "@/lib/pool/note";
-import { createPoolWithdraw, custodyAddress } from "@/lib/pool/service";
+import { createRailWithdraw, custodyAddress } from "@/lib/pool/service";
+import { env } from "@/lib/env";
 import { poolContractId } from "@/lib/pool/sync";
 import { triggerMockPayout } from "@/lib/anchor/mock";
 import { tryReconcile } from "@/lib/reconcile/matcher";
@@ -101,7 +102,7 @@ async function claimToWallet(auth: ClaimAuth, noteString: string, address: strin
 
   // Real ZK withdraw. If the note was already spent on-chain (e.g. via the
   // standalone rail), the contract rejects it here even if the pre-check raced.
-  const withdraw = await createPoolWithdraw({ note: noteString, recipient: address });
+  const withdraw = await createRailWithdraw({ payment, note: noteString, recipient: address });
 
   await prisma.$transaction([
     prisma.paymentLeg.upsert({
@@ -112,7 +113,7 @@ async function claimToWallet(auth: ClaimAuth, noteString: string, address: strin
         status: "CONFIRMED",
         txHash: withdraw.txHash,
         ledger: withdraw.ledger,
-        contractId: poolContractId(),
+        contractId: payment.rail === "SPP" ? env.SPP_POOL_CONTRACT_ID : poolContractId(),
       },
       update: { status: "CONFIRMED", txHash: withdraw.txHash, ledger: withdraw.ledger },
     }),
@@ -151,7 +152,7 @@ async function claimToBank(auth: ClaimAuth, noteString: string, bank: ClaimBankP
 
   // 1) Real ZK withdraw into custody (the server/relayer account holds the XLM
   //    while the off-ramp settles). Rejected on-chain if the nullifier is spent.
-  const withdraw = await createPoolWithdraw({ note: noteString, recipient: custodyAddress() });
+  const withdraw = await createRailWithdraw({ payment, note: noteString, recipient: custodyAddress() });
 
   // 2) Finalize the disbursement as a fiat (PHP) corridor + write the ONCHAIN
   //    leg. targetAmount is the quoted PHP the off-ramp must land within 1%.
@@ -168,7 +169,7 @@ async function claimToBank(auth: ClaimAuth, noteString: string, bank: ClaimBankP
         status: "CONFIRMED",
         txHash: withdraw.txHash,
         ledger: withdraw.ledger,
-        contractId: poolContractId(),
+        contractId: payment.rail === "SPP" ? env.SPP_POOL_CONTRACT_ID : poolContractId(),
       },
       update: { status: "CONFIRMED", txHash: withdraw.txHash, ledger: withdraw.ledger },
     }),

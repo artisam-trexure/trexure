@@ -9,7 +9,7 @@ import { aesEncrypt } from "@/lib/crypto/aes";
 import { loadViewKey } from "@/lib/crypto/viewkey";
 import { createClaimNotification } from "@/lib/receiver/notifications";
 import { emailClaimLink } from "@/lib/receiver/claim-link";
-import { assertPoolCapacity, createPoolDeposit } from "@/lib/pool/service";
+import { activeRail, assertPoolCapacity, createRailDeposit } from "@/lib/pool/service";
 import { poolContractId } from "@/lib/pool/sync";
 import type { PoolBatchInput, PoolBatchReceiverInput } from "@/lib/validation/pool";
 import { Prisma } from "@/lib/generated/prisma/client";
@@ -142,7 +142,7 @@ export async function createPoolBatch(
   // rather than half-filling it and failing the overflow rows with a cryptic
   // on-chain TreeFull error. Checked once against settled state (no in-flight
   // deposits yet), so per-row checks are skipped below (see createPoolDeposit).
-  await assertPoolCapacity(input.receivers.length);
+  await assertPoolCapacity(input.receivers.length, activeRail());
 
   // Tenant name + view key (for shielding receiver details) resolved once. The
   // view key is optional — a tenant without one simply gets unshielded rows.
@@ -173,7 +173,7 @@ export async function createPoolBatch(
   for (const receiver of input.receivers as PoolBatchReceiverInput[]) {
     const email = receiver.email ?? null;
     try {
-      const deposit = await createPoolDeposit({ amount: receiver.amount }, { skipCapacityCheck: true });
+      const deposit = await createRailDeposit({ amount: receiver.amount }, { skipCapacityCheck: true });
       const intentId = newIntentId();
       const shielded = await shieldDisbursement(viewKey, tenantName, receiver, intentId);
 
@@ -190,6 +190,10 @@ export async function createPoolBatch(
         recipientRef: receiver.ref,
         shielded: true,
         poolCommitment: deposit.commitment,
+        // #268: which pool holds the money + the SPP-side facts (undefined on our pool).
+        rail: deposit.rail,
+        sppCommitment: deposit.sppCommitment,
+        sppDepositTxHash: deposit.rail === "SPP" ? deposit.txHash : undefined,
         ...(shielded
           ? { encryptedPayload: shielded.encryptedPayload, payloadNonce: shielded.payloadNonce, proofHash: shielded.proofHash }
           : {}),

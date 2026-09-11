@@ -28,6 +28,14 @@ enum PayoutMethod {
   POOL_BANK
 }
 
+// Which privacy pool moved the money for a pool payout (#268, epic #266).
+// TREXURE_POOL = our own depth-4 ShieldedPool (lib/pool); SPP = Stellar Private
+// Payments, driven through the operator identity in lib/spp.
+enum PayoutRail {
+  TREXURE_POOL
+  SPP
+}
+
 enum PaymentStatus {
   DRAFT
   PENDING
@@ -238,6 +246,12 @@ model Payment {
   payoutMethod      PayoutMethod?
   poolCommitment    String? // public note commitment (deposit)
   poolNullifierHash String? // public nullifier hash (withdraw)
+  // --- SPP rail (#268). `rail` says which pool moved the money. On SPP the
+  // Trexure note/commitment above stays the CLAIM credential (bearer-safe,
+  // unchanged claim flow); the SPP-side facts live here. ---
+  rail              PayoutRail      @default(TREXURE_POOL)
+  sppCommitment     String? // the operator's SPP note commitment created by the deposit
+  sppDepositTxHash  String? // the SPP deposit tx (the ONCHAIN leg records the payout tx)
   receiverId        String?
   receiver          Receiver?       @relation(fields: [receiverId], references: [id])
   // Claimable note re-shown to the payer, encrypted under the tenant view key

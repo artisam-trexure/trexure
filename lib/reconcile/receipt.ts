@@ -178,6 +178,12 @@ export type PoolReceipt = {
     destination: { currency: string; value: string };
   };
   onchain: { txHash: string; ledger: number; nullifierHash: string; asset: string };
+  /**
+   * Which privacy pool moved the money (#268): our own ShieldedPool or Stellar
+   * Private Payments. On SPP the funding deposit tx is included alongside the
+   * payout tx so an auditor can follow both legs on the explorer.
+   */
+  pool: { kind: "trexure" | "spp"; contractId: string; depositTxHash?: string; commitment?: string };
   privacy: { shielded: boolean; viewKeyDisclosed: boolean };
 };
 
@@ -211,6 +217,15 @@ export async function buildPoolWalletReceipt(paymentId: string): Promise<PoolRec
       nullifierHash: payment.poolNullifierHash ?? "",
       asset: payment.sourceAsset,
     },
+    pool:
+      payment.rail === "SPP"
+        ? {
+            kind: "spp",
+            contractId: onchain.contractId ?? "",
+            depositTxHash: payment.sppDepositTxHash ?? undefined,
+            commitment: payment.sppCommitment ?? undefined,
+          }
+        : { kind: "trexure", contractId: onchain.contractId ?? "" },
     privacy: { shielded: payment.shielded, viewKeyDisclosed: false },
   };
 

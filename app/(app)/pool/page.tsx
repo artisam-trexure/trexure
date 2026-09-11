@@ -8,6 +8,7 @@ import { requireSession } from "@/lib/auth/session";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { env } from "@/lib/env";
 import { Icon } from "@/components/ui/Icon";
+import { Hash } from "@/components/ui/Hash";
 import { PoolRail } from "./PoolRail";
 
 export const dynamic = "force-dynamic";
@@ -38,13 +39,32 @@ export default async function PoolPage(): Promise<JSX.Element> {
         </Link>
       </div>
 
-      <div className="flex items-start gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-sm text-on-surface-variant">
-        <Icon name="info" className="text-[18px] text-on-surface-variant mt-0.5" />
-        <p>
-          Demo-grade: valueless testnet XLM, server-signed (real-wallet signing is out of scope), a
-          demo trusted setup, and a 16-leaf anonymity set. Not for real value.
-        </p>
-      </div>
+      {env.ENABLE_SPP_RAIL ? (
+        <div className="flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-body-sm text-on-surface-variant">
+          <Icon name="verified_user" className="text-[18px] text-primary mt-0.5" />
+          <p>
+            <span className="text-on-surface font-medium">Batch payouts and claims run on Stellar Private Payments</span>{" "}
+            — the shared ecosystem privacy pool (thousands of notes). Pool contract{" "}
+            <a
+              href={`https://stellar.expert/explorer/testnet/contract/${env.SPP_POOL_CONTRACT_ID}`}
+              target="_blank"
+              rel="noreferrer"
+              className="font-mono text-primary hover:underline"
+            >
+              <Hash value={env.SPP_POOL_CONTRACT_ID} />
+            </a>
+            . The single-note demo below still uses Trexure&rsquo;s own reference pool. Testnet only; unaudited.
+          </p>
+        </div>
+      ) : (
+        <div className="flex items-start gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-body-sm text-on-surface-variant">
+          <Icon name="info" className="text-[18px] text-on-surface-variant mt-0.5" />
+          <p>
+            Demo-grade: valueless testnet XLM, server-signed (real-wallet signing is out of scope), a
+            demo trusted setup, and a 16-leaf anonymity set. Not for real value.
+          </p>
+        </div>
+      )}
 
       <PoolRail csrfToken={csrfToken} />
     </div>

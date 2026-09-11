@@ -6,9 +6,13 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/http/problem";
 import type { PoolDepositInput, PoolWithdrawInput } from "@/lib/validation/pool";
+import { prisma } from "@/lib/db";
+import { logger } from "@/lib/log";
+import { sppDeposit, sppWithdraw } from "@/lib/spp/rail";
+import { SppOutcomeUnknownError } from "@/lib/spp/cli";
 import { submitDeposit } from "./deposit";
 import { submitWithdraw } from "./withdraw";
-import { parseNote } from "./note";
+import { generateNote, parseNote, serializeNote, type Note } from "./note";
 import { poolContractId, poolCapacity, syncPoolTree } from "./sync";
 
 /**
@@ -61,7 +65,9 @@ export type PoolDepositResult = {
  * once full it must be reset/redeployed. Batches size the whole run up-front so a
  * partial fill can't leave some rows cryptically failing mid-batch.
  */
-export async function assertPoolCapacity(needed: number): Promise<void> {
+export async function assertPoolCapacity(needed: number, rail: PayoutRail = activeRail()): Promise<void> {
+  // The SPP pool is a shared 2^20+ tree; capacity is only our problem on our own pool.
+  if (rail === "SPP") return;
   const { used, capacity, remaining } = await poolCapacity();
   if (remaining < needed) {
     throw new AppError(
@@ -82,7 +88,7 @@ export async function createPoolDeposit(
   const amountStroops = xlmToStroops(input.amount);
   // Guard the single-deposit path. Batches pre-check the whole run once and pass
   // skipCapacityCheck to avoid an RPC event scan (and a lag-induced race) per row.
-  if (!opts?.skipCapacityCheck) await assertPoolCapacity(1);
+  if (!opts?.skipCapacityCheck) await assertPoolCapacity(1, "TREXURE_POOL");
   const res = await submitDeposit({ amount: amountStroops, poolContractId: poolContractId() });
   return {
     note: res.noteString,
@@ -119,4 +125,115 @@ export async function createPoolWithdraw(input: PoolWithdrawInput): Promise<Pool
     poolContractId: poolContractId(),
   });
   return { txHash: res.txHash, ledger: res.ledger, explorerUrl: explorerUrl(res.txHash) };
+}
+
+// ---------------------------------------------------------------------------
+// Rail-aware payout spine (#268, epic #266). Used by the PRODUCT paths — batch
+// disbursement, payroll, receiver claims — which always have a Payment row to
+// record which pool moved the money. The standalone /pool demo surfaces above
+// stay on our own pool on purpose: they have no Payment, and on SPP the
+// database IS the nullifier set (see createRailWithdraw).
+// ---------------------------------------------------------------------------
+
+export type PayoutRail = "TREXURE_POOL" | "SPP";
+
+/** The rail NEW product payouts go on (existing rows keep the rail they were funded on). */
+export function activeRail(): PayoutRail {
+  return env.ENABLE_SPP_RAIL ? "SPP" : "TREXURE_POOL";
+}
+
+const hex32 = (x: bigint): string => "0x" + x.toString(16).padStart(64, "0");
+
+/** Whole stroops → decimal XLM string (exact). */
+export function stroopsToXlm(stroops: bigint): string {
+  return new Prisma.Decimal(stroops.toString()).div(STROOP.toString()).toFixed();
+}
+
+export type RailDepositResult = PoolDepositResult & {
+  rail: PayoutRail;
+  /** SPP only: the operator's SPP note commitment created by the deposit. */
+  sppCommitment?: string;
+};
+
+/**
+ * Put `amount` XLM into whichever pool the deployment runs on. On SPP the
+ * value goes into the OPERATOR's pool balance and the returned `note` is a
+ * freshly minted Trexure note used purely as the claim credential (bearer-
+ * safe, never persisted, same claim flow) — its commitment is what the
+ * Payment row is keyed on, exactly as on our own pool.
+ */
+export async function createRailDeposit(
+  input: PoolDepositInput,
+  opts?: { skipCapacityCheck?: boolean },
+): Promise<RailDepositResult> {
+  if (!env.ENABLE_SPP_RAIL) return { rail: "TREXURE_POOL", ...(await createPoolDeposit(input, opts)) };
+
+  const amountStroops = xlmToStroops(input.amount);
+  const res = await sppDeposit(input.amount);
+  const claimNote: Note = generateNote(amountStroops);
+  return {
+    rail: "SPP",
+    note: serializeNote(claimNote),
+    commitment: hex32(claimNote.commitment),
+    sppCommitment: res.commitment ?? undefined,
+    amount: input.amount,
+    txHash: res.txHash,
+    ledger: res.ledger,
+    explorerUrl: res.explorerUrl,
+  };
+}
+
+/**
+ * Pay a claimable Payment out to `recipient`. Dispatches on the PAYMENT's rail
+ * (not the flag) so a deployment that switches rails keeps paying old rows
+ * from the pool that holds their money.
+ *
+ * On SPP there is no on-chain nullifier tied to the Trexure note, so the
+ * Payment row is the nullifier set: the claim is marked atomically
+ * (`poolNullifierHash` null → set) BEFORE the withdraw, and rolled back if the
+ * withdraw throws. A concurrent second claim sees count 0 and gets 409.
+ */
+export async function createRailWithdraw(input: {
+  payment: { id: string; rail: PayoutRail };
+  note: string;
+  recipient: string;
+}): Promise<PoolWithdrawResult> {
+  if (input.payment.rail !== "SPP") return createPoolWithdraw({ note: input.note, recipient: input.recipient });
+  if (!env.ENABLE_SPP_RAIL) {
+    throw new AppError(409, "SPP rail disabled", "This disbursement was funded through Stellar Private Payments, but the SPP rail is turned off on this deployment.");
+  }
+
+  let note: Note;
+  try {
+    note = parseNote(input.note);
+  } catch {
+    throw new AppError(422, "Invalid note", "The note is malformed or not a trexure pool note");
+  }
+  const nullifierHash = hex32(note.nullifierHash);
+
+  const marked = await prisma.payment.updateMany({
+    where: { id: input.payment.id, poolNullifierHash: null, status: { not: "SETTLED" } },
+    data: { poolNullifierHash: nullifierHash },
+  });
+  if (marked.count !== 1) throw new AppError(409, "Already claimed", "This note has already been claimed.");
+
+  try {
+    return await sppWithdraw({ amountXlm: stroopsToXlm(note.amount), recipient: input.recipient });
+  } catch (err) {
+    if (err instanceof SppOutcomeUnknownError) {
+      // The CLI may have paid (timeout mid-confirmation, or a failure after it
+      // logged a submitted tx). The claim STAYS marked — re-opening it would
+      // allow a double payout. An operator reconciles from the log.
+      logger.error({ paymentId: input.payment.id, txHash: err.txHash, detail: err.detail }, "spp.withdraw.outcome_unknown");
+      throw new AppError(
+        502,
+        "Payout outcome unknown",
+        "The payout may or may not have completed on-chain. It has been locked pending reconciliation; do not retry.",
+      );
+    }
+    // A clean pre-submission failure: money did not move; give the claim back.
+    await prisma.payment.updateMany({ where: { id: input.payment.id, poolNullifierHash: nullifierHash }, data: { poolNullifierHash: null } });
+    logger.warn({ paymentId: input.payment.id }, "spp.withdraw.rolled_back");
+    throw err;
+  }
 }
