@@ -95,6 +95,9 @@ const EnvSchema = z.object({
   SPP_ACCOUNT_ALIAS: z.string().min(1).default("trexure-op"),
   // Testnet native-XLM pool (policy `blocklist` only — no ASP approval needed).
   SPP_POOL_CONTRACT_ID: z.string().min(1).default("CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L"),
+  // SPP public-key registry (address book: G… → note + encryption keys). Read
+  // directly via RPC to decide transfer-vs-withdraw at payout time (#269).
+  SPP_REGISTRY_CONTRACT_ID: z.string().min(1).default("CBLPKFROCJVAD33GEYNIJJSTHTBGEXQSWIUMUJZ3BRB4AO5A7RY5Z7EA"),
   // Event archive that bypasses the ~7-day RPC retention window; without one
   // every spp command fails RPC_SYNC_GAP. Self-hosted variant is #270.
   SPP_BOOTNODE_URL: z.string().url().default("https://bootnode.dev-nethermind.xyz"),

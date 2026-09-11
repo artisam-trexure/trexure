@@ -252,6 +252,10 @@ model Payment {
   rail              PayoutRail      @default(TREXURE_POOL)
   sppCommitment     String? // the operator's SPP note commitment created by the deposit
   sppDepositTxHash  String? // the SPP deposit tx (the ONCHAIN leg records the payout tx)
+  // #269: how the SPP payout reached the recipient — "transfer" (a private note
+  // for a recipient registered in SPP's public-key registry; nothing public)
+  // or "withdraw" (public XLM to their G… address).
+  sppPayoutMode     String?
   receiverId        String?
   receiver          Receiver?       @relation(fields: [receiverId], references: [id])
   // Claimable note re-shown to the payer, encrypted under the tenant view key

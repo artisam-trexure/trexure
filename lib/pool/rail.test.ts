@@ -5,11 +5,13 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vites
 const h = vi.hoisted(() => ({
   sppDeposit: vi.fn(),
   sppWithdraw: vi.fn(),
+  sppTransfer: vi.fn(),
+  sppIsRegistered: vi.fn(),
   submitDeposit: vi.fn(),
   submitWithdraw: vi.fn(),
   envMock: { ENABLE_SPP_RAIL: true } as { ENABLE_SPP_RAIL: boolean },
 }));
-vi.mock("@/lib/spp/rail", () => ({ sppDeposit: h.sppDeposit, sppWithdraw: h.sppWithdraw }));
+vi.mock("@/lib/spp/rail", () => ({ sppDeposit: h.sppDeposit, sppWithdraw: h.sppWithdraw, sppTransfer: h.sppTransfer, sppIsRegistered: h.sppIsRegistered }));
 vi.mock("@/lib/spp/cli", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/spp/cli")>()) }));
 vi.mock("@/lib/pool/deposit", () => ({ submitDeposit: h.submitDeposit }));
 vi.mock("@/lib/pool/withdraw", () => ({ submitWithdraw: h.submitWithdraw }));
@@ -67,6 +69,8 @@ beforeEach(() => {
   h.envMock.ENABLE_SPP_RAIL = true;
   h.sppDeposit.mockResolvedValue({ txHash: "spp_dep", ledger: 10, commitment: "0xsppnote", explorerUrl: "https://x/spp_dep" });
   h.sppWithdraw.mockResolvedValue({ txHash: "spp_wd", ledger: 11, explorerUrl: "https://x/spp_wd" });
+  h.sppTransfer.mockResolvedValue({ txHash: "spp_tr", ledger: 12, explorerUrl: "https://x/spp_tr" });
+  h.sppIsRegistered.mockResolvedValue(false);
 });
 
 describe("stroopsToXlm", () => {
@@ -107,6 +111,58 @@ describe("assertPoolCapacity", () => {
     // poolCapacity is mocked to 16 free slots → 1000 on our pool must 409.
     await expect(assertPoolCapacity(1000, "TREXURE_POOL")).rejects.toMatchObject({ status: 409 });
     await expect(assertPoolCapacity(1000)).resolves.toBeUndefined(); // default = active rail = SPP
+  });
+});
+
+describe("createRailWithdraw payout mode (#269)", () => {
+  it("pays a registry-registered recipient with a private TRANSFER and records the mode", async () => {
+    h.sppIsRegistered.mockResolvedValue(true);
+    const dep = await createRailDeposit({ amount: "2.5" });
+    const payment = await paymentFor(dep.note, "SPP");
+    const r = await createRailWithdraw({ payment, note: dep.note, recipient: "GREG" });
+    expect(h.sppTransfer).toHaveBeenCalledWith({ amountXlm: "2.5", recipient: "GREG" });
+    expect(h.sppWithdraw).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ txHash: "spp_tr", mode: "transfer" });
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).sppPayoutMode).toBe("transfer");
+  });
+
+  it("pays an unregistered recipient with a public WITHDRAW", async () => {
+    const dep = await createRailDeposit({ amount: "2.5" });
+    const payment = await paymentFor(dep.note, "SPP");
+    const r = await createRailWithdraw({ payment, note: dep.note, recipient: "GNEW" });
+    expect(h.sppWithdraw).toHaveBeenCalledTimes(1);
+    expect(h.sppTransfer).not.toHaveBeenCalled();
+    expect(r.mode).toBe("withdraw");
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).sppPayoutMode).toBe("withdraw");
+  });
+
+  it("forcePublic (bank/custody path) always withdraws even for a registered address, without a lookup", async () => {
+    h.sppIsRegistered.mockResolvedValue(true);
+    const dep = await createRailDeposit({ amount: "2.5" });
+    const payment = await paymentFor(dep.note, "SPP");
+    const r = await createRailWithdraw({ payment, note: dep.note, recipient: "GCUSTODY", forcePublic: true });
+    expect(r.mode).toBe("withdraw");
+    expect(h.sppIsRegistered).not.toHaveBeenCalled();
+    expect(h.sppTransfer).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a withdraw when the registry lookup fails (money still arrives; logged)", async () => {
+    h.sppIsRegistered.mockRejectedValue(new Error("RPC down"));
+    const dep = await createRailDeposit({ amount: "2.5" });
+    const payment = await paymentFor(dep.note, "SPP");
+    const r = await createRailWithdraw({ payment, note: dep.note, recipient: "GREG" });
+    expect(r.mode).toBe("withdraw");
+  });
+
+  it("clears the recorded mode when a clean pre-submission failure gives the claim back", async () => {
+    h.sppIsRegistered.mockResolvedValue(true);
+    h.sppTransfer.mockRejectedValueOnce(new Error("insufficient balance"));
+    const dep = await createRailDeposit({ amount: "2.5" });
+    const payment = await paymentFor(dep.note, "SPP");
+    await expect(createRailWithdraw({ payment, note: dep.note, recipient: "GREG" })).rejects.toThrow("insufficient balance");
+    const row = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(row.poolNullifierHash).toBeNull();
+    expect(row.sppPayoutMode).toBeNull();
   });
 });
 

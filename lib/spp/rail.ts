@@ -1,6 +1,6 @@
 import "server-only";
 
-import { rpc } from "@stellar/stellar-sdk";
+import { rpc, xdr, Address, Contract } from "@stellar/stellar-sdk";
 
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/http/problem";
@@ -160,6 +160,47 @@ export async function sppWithdraw(args: { amountXlm: string; recipient: string }
     const txHash = txHashOf(result, "withdraw");
     const ledger = await ledgerOf(txHash);
     logger.info({ txHash, ledger }, "spp.withdraw.ok"); // never the recipient
+    return { txHash, ledger, explorerUrl: explorerUrl(txHash) };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Private transfer (#269). When the recipient has onboarded to SPP and
+// registered their keys in the public-key registry, `spp transfer --to G…`
+// creates a note FOR THEM inside the pool — nothing lands on the public
+// ledger until they choose to withdraw. Fully private at both ends.
+// ---------------------------------------------------------------------------
+
+export type SppTransferResult = { txHash: string; ledger: number; explorerUrl: string };
+
+/**
+ * Is `address` registered in SPP's public-key registry? A pure RPC read of the
+ * contract's persistent `Registration(Address)` entry — no CLI, ~100 ms.
+ * Throws on RPC failure; callers decide whether to fall back to a withdraw.
+ */
+export async function sppIsRegistered(address: string): Promise<boolean> {
+  const server = new rpc.Server(env.STELLAR_RPC_URL, { allowHttp: env.STELLAR_RPC_URL.startsWith("http:") });
+  const key = xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Contract(env.SPP_REGISTRY_CONTRACT_ID).address().toScAddress(),
+      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Registration"), new Address(address).toScVal()]),
+      durability: xdr.ContractDataDurability.persistent(),
+    }),
+  );
+  const res = await server.getLedgerEntries(key);
+  return res.entries.length > 0;
+}
+
+/** Private transfer of `amountXlm` from the operator's pool notes to the recipient's SPP keys (looked up by G… address). */
+export async function sppTransfer(args: { amountXlm: string; recipient: string }): Promise<SppTransferResult> {
+  return withOperatorLock(async () => {
+    const result = await runSpp<TxResult>(
+      ["transfer", env.SPP_POOL_CONTRACT_ID, args.amountXlm, "--to", args.recipient],
+      { account: env.SPP_ACCOUNT_ALIAS },
+    );
+    const txHash = txHashOf(result, "transfer");
+    const ledger = await ledgerOf(txHash);
+    logger.info({ txHash, ledger }, "spp.transfer.ok"); // never the recipient
     return { txHash, ledger, explorerUrl: explorerUrl(txHash) };
   });
 }

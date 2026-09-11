@@ -183,7 +183,14 @@ export type PoolReceipt = {
    * Private Payments. On SPP the funding deposit tx is included alongside the
    * payout tx so an auditor can follow both legs on the explorer.
    */
-  pool: { kind: "trexure" | "spp"; contractId: string; depositTxHash?: string; commitment?: string };
+  pool: {
+    kind: "trexure" | "spp";
+    contractId: string;
+    depositTxHash?: string;
+    commitment?: string;
+    /** SPP only (#269): "transfer" = private note for a registered recipient; "withdraw" = public XLM. */
+    payoutMode?: "transfer" | "withdraw";
+  };
   privacy: { shielded: boolean; viewKeyDisclosed: boolean };
 };
 
@@ -224,6 +231,7 @@ export async function buildPoolWalletReceipt(paymentId: string): Promise<PoolRec
             contractId: onchain.contractId ?? "",
             depositTxHash: payment.sppDepositTxHash ?? undefined,
             commitment: payment.sppCommitment ?? undefined,
+            payoutMode: payment.sppPayoutMode === "transfer" || payment.sppPayoutMode === "withdraw" ? payment.sppPayoutMode : undefined,
           }
         : { kind: "trexure", contractId: onchain.contractId ?? "" },
     privacy: { shielded: payment.shielded, viewKeyDisclosed: false },

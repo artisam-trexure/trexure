@@ -79,6 +79,42 @@ fails `RPC_SYNC_GAP` without an archive.
 
 ---
 
+## Stellar Private Payments rail — P3: private transfer to registered recipients — #269
+
+P2 paid every SPP claim with `spp withdraw --to G…`: the payer is hidden in
+the pool, but the credit shows on the recipient's public balance. When the
+recipient has onboarded to SPP themselves, `spp transfer` can instead create a
+note **for them** inside the pool — nothing lands on the public ledger until
+they choose to withdraw. Fully private both ends.
+
+**What landed**
+
+- `lib/spp/rail.ts`: `sppIsRegistered(address)` — a pure RPC read of the
+  registry contract's persistent `Registration(Address)` entry (no CLI,
+  ~100 ms; new `SPP_REGISTRY_CONTRACT_ID` env, defaulted) — and
+  `sppTransfer({amount, recipient})` under the operator lock.
+- `lib/pool/service.ts`: `chooseSppPayoutMode(recipient, forcePublic)` →
+  `createRailWithdraw` dispatches `transfer` for registered addresses,
+  `withdraw` otherwise; the **bank/custody path forces a withdraw** (custody
+  needs public XLM to off-ramp, and the operator is itself registered); a
+  registry-lookup failure falls back to withdraw and logs. The mode is recorded
+  atomically with the claim mark (`Payment.sppPayoutMode`, migration
+  `add_spp_payout_mode`) and cleared if a clean pre-submission failure gives
+  the claim back.
+- Receipt `pool.payoutMode`; employee portal "How you get paid" gains a
+  **Receive privately** card (flag-gated) linking to SPP registration.
+- Tests: registry read (present/absent/RPC error), transfer argv + lock, and
+  five dispatch cases (registered → transfer, unregistered → withdraw,
+  forcePublic, lookup-failure fallback, mode cleared on rollback).
+
+**Verified LIVE on testnet:** claim to **Bob** (registered in the spike) →
+`spp transfer` `53617874…`: his public balance unchanged, his SPP wallet shows a
+new 1.5 XLM note at leaf 2960; receipt `payoutMode: "transfer"`. Claim to a
+fresh unregistered address → `spp withdraw` `5bdf86d5…`: +1.5 XLM public,
+`payoutMode: "withdraw"`; double-claim 409.
+
+---
+
 ## Stellar Private Payments rail — P2: deposit + withdraw on the payout path — #268
 
 Second phase of epic #266. With `ENABLE_SPP_RAIL=true` the product money paths

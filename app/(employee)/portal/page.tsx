@@ -13,6 +13,7 @@ import { RequestAdvance } from "./_components/request-advance";
 import { getPortalProfile, listPortalPayslips, portalYtd, getPayoutDestination } from "@/lib/employee/portal";
 import { destroyEmployeeSession } from "@/lib/employee/session";
 import { formatDate } from "@/lib/ui/format";
+import { env } from "@/lib/env";
 import { peso, day } from "@/lib/payroll/payslip/format";
 import { TableScroll } from "@/components/ui/TableScroll";
 
@@ -99,6 +100,26 @@ export default async function PortalPage(): Promise<JSX.Element> {
           <p className="mt-2 text-body-sm text-on-surface-variant">
             To change where your pay goes, ask your employer — it is not something you can switch here.
           </p>
+          {env.ENABLE_SPP_RAIL && (
+            <div className="mt-4 rounded-lg border border-primary/30 bg-primary/5 p-4">
+              <p className="text-body-sm font-medium text-on-surface">Receive privately</p>
+              <p className="mt-1 text-body-sm text-on-surface-variant">
+                Your employer pays through <span className="text-on-surface">Stellar Private Payments</span>. If you
+                register the Stellar address you claim to with SPP, each payout lands as a private note inside the
+                pool — nothing appears on the public ledger until <em>you</em> choose to withdraw. Unregistered
+                addresses still get paid, just publicly.{" "}
+                <a
+                  href="https://nethermindeth.github.io/stellar-private-payments/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-primary hover:underline"
+                >
+                  Register with SPP
+                </a>
+                .
+              </p>
+            </div>
+          )}
         </div>
       </section>
 

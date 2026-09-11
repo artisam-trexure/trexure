@@ -152,7 +152,7 @@ async function claimToBank(auth: ClaimAuth, noteString: string, bank: ClaimBankP
 
   // 1) Real ZK withdraw into custody (the server/relayer account holds the XLM
   //    while the off-ramp settles). Rejected on-chain if the nullifier is spent.
-  const withdraw = await createRailWithdraw({ payment, note: noteString, recipient: custodyAddress() });
+  const withdraw = await createRailWithdraw({ payment, note: noteString, recipient: custodyAddress(), forcePublic: true });
 
   // 2) Finalize the disbursement as a fiat (PHP) corridor + write the ONCHAIN
   //    leg. targetAmount is the quoted PHP the off-ramp must land within 1%.

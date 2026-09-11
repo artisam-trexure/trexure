@@ -8,7 +8,7 @@ import { AppError } from "@/lib/http/problem";
 import type { PoolDepositInput, PoolWithdrawInput } from "@/lib/validation/pool";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/log";
-import { sppDeposit, sppWithdraw } from "@/lib/spp/rail";
+import { sppDeposit, sppWithdraw, sppTransfer, sppIsRegistered } from "@/lib/spp/rail";
 import { SppOutcomeUnknownError } from "@/lib/spp/cli";
 import { submitDeposit } from "./deposit";
 import { submitWithdraw } from "./withdraw";
@@ -193,11 +193,33 @@ export async function createRailDeposit(
  * (`poolNullifierHash` null → set) BEFORE the withdraw, and rolled back if the
  * withdraw throws. A concurrent second claim sees count 0 and gets 409.
  */
+export type SppPayoutMode = "transfer" | "withdraw";
+
+/**
+ * Which SPP payout to use for `recipient` (#269): a private `transfer` when the
+ * address is registered in SPP's public-key registry, else a public
+ * `withdraw`. `forcePublic` (the bank/custody path) always withdraws — custody
+ * needs public XLM to off-ramp, and the operator IS registered, so a transfer
+ * would just hand the note back to ourselves. A registry lookup failure falls
+ * back to withdraw (money still arrives; privacy is best-effort, logged).
+ */
+export async function chooseSppPayoutMode(recipient: string, forcePublic = false): Promise<SppPayoutMode> {
+  if (forcePublic) return "withdraw";
+  try {
+    return (await sppIsRegistered(recipient)) ? "transfer" : "withdraw";
+  } catch (err) {
+    logger.warn({ err: err instanceof Error ? err.message : String(err) }, "spp.registry_lookup_failed");
+    return "withdraw";
+  }
+}
+
 export async function createRailWithdraw(input: {
   payment: { id: string; rail: PayoutRail };
   note: string;
   recipient: string;
-}): Promise<PoolWithdrawResult> {
+  /** Bank/custody path: the recipient must receive PUBLIC XLM (#269). */
+  forcePublic?: boolean;
+}): Promise<PoolWithdrawResult & { mode?: SppPayoutMode }> {
   if (input.payment.rail !== "SPP") return createPoolWithdraw({ note: input.note, recipient: input.recipient });
   if (!env.ENABLE_SPP_RAIL) {
     throw new AppError(409, "SPP rail disabled", "This disbursement was funded through Stellar Private Payments, but the SPP rail is turned off on this deployment.");
@@ -210,15 +232,18 @@ export async function createRailWithdraw(input: {
     throw new AppError(422, "Invalid note", "The note is malformed or not a trexure pool note");
   }
   const nullifierHash = hex32(note.nullifierHash);
+  const mode = await chooseSppPayoutMode(input.recipient, input.forcePublic);
 
   const marked = await prisma.payment.updateMany({
     where: { id: input.payment.id, poolNullifierHash: null, status: { not: "SETTLED" } },
-    data: { poolNullifierHash: nullifierHash },
+    data: { poolNullifierHash: nullifierHash, sppPayoutMode: mode },
   });
   if (marked.count !== 1) throw new AppError(409, "Already claimed", "This note has already been claimed.");
 
   try {
-    return await sppWithdraw({ amountXlm: stroopsToXlm(note.amount), recipient: input.recipient });
+    const args = { amountXlm: stroopsToXlm(note.amount), recipient: input.recipient };
+    const res = mode === "transfer" ? await sppTransfer(args) : await sppWithdraw(args);
+    return { ...res, mode };
   } catch (err) {
     if (err instanceof SppOutcomeUnknownError) {
       // The CLI may have paid (timeout mid-confirmation, or a failure after it
@@ -232,7 +257,7 @@ export async function createRailWithdraw(input: {
       );
     }
     // A clean pre-submission failure: money did not move; give the claim back.
-    await prisma.payment.updateMany({ where: { id: input.payment.id, poolNullifierHash: nullifierHash }, data: { poolNullifierHash: null } });
+    await prisma.payment.updateMany({ where: { id: input.payment.id, poolNullifierHash: nullifierHash }, data: { poolNullifierHash: null, sppPayoutMode: null } });
     logger.warn({ paymentId: input.payment.id }, "spp.withdraw.rolled_back");
     throw err;
   }

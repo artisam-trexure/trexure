@@ -139,6 +139,25 @@ rail-aware service functions in `lib/pool/service.ts`:
   claim gets 409 either way. Reading the ledger back from RPC is best-effort
   (a `0` ledger on a leg is logged, never a reason to fail a confirmed payout).
 
+**Transfer vs. withdraw (P3, #269).** At claim time the recipient's `G…`
+address is looked up in SPP's **public-key registry** (a persistent
+`Registration(Address)` entry, read straight from RPC — no CLI, ~100 ms):
+
+- **registered** → `spp transfer --to G…`: a note is created *for the
+  recipient* inside the pool. Their public balance does not move; nothing is on
+  the public ledger until *they* withdraw. Private at both ends.
+- **not registered** → `spp withdraw --to G…`: public XLM to the address (the
+  payer is still hidden in the pool).
+- the **bank/custody path always withdraws** (`forcePublic`): custody needs
+  public XLM to off-ramp, and the operator is itself registered — a transfer
+  would hand the note back to ourselves.
+- a registry-lookup failure falls back to withdraw (money still arrives;
+  logged as `spp.registry_lookup_failed`).
+
+The choice is recorded as `Payment.sppPayoutMode` and surfaced on the receipt
+(`pool.payoutMode`). The employee portal's "How you get paid" card tells
+employees they can register their address with SPP to receive privately.
+
 The standalone `/pool` cards (single deposit → claim by note, `runPoolDemo`)
 stay on our own pool on purpose — they have no Payment row to act as the
 nullifier set.

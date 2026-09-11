@@ -19,6 +19,24 @@ const lap = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
 
 const admin = await prisma.user.findFirstOrThrow({ where: { username: "admin" } });
 
+// #269: optionally claim to an address already REGISTERED with SPP (a private
+// transfer — the recipient sees a new pool note, their public balance does not
+// move). Pass SPP_E2E_REGISTERED=G… to exercise it; the rest of the run pays a
+// fresh unregistered address (a public withdraw).
+const REGISTERED = process.env.SPP_E2E_REGISTERED;
+if (REGISTERED) {
+  const { sppIsRegistered } = await import("@/lib/spp/rail");
+  console.log(`[${lap()}] registry says ${REGISTERED.slice(0, 8)}… registered=${await sppIsRegistered(REGISTERED)}`);
+  const b = await createPoolBatch(admin.tenantId, admin.id, { receivers: [{ ref: "spp-e2e-transfer", amount: AMOUNT }] });
+  const r = b.results[0];
+  if (!r?.ok) throw new Error(`batch row failed: ${JSON.stringify(r)}`);
+  const pub0 = await balance(REGISTERED);
+  const claim = await submitClaim({ receiverId: null, paymentId: r.paymentId }, { note: r.note, payout: { method: "wallet", address: REGISTERED } } as never);
+  const pub1 = await balance(REGISTERED);
+  const row = await prisma.payment.findUniqueOrThrow({ where: { id: r.paymentId }, include: { receipt: true } });
+  console.log(`[${lap()}] TRANSFER claim: tx=${claim.txHash} mode=${row.sppPayoutMode} status=${row.status} public balance ${pub0} → ${pub1} (unchanged = private) receipt.pool.payoutMode=${(row.receipt?.json as { pool?: { payoutMode?: string } })?.pool?.payoutMode}`);
+}
+
 console.log(`[${lap()}] batch: 1 receiver × ${AMOUNT} XLM on the SPP rail…`);
 const batch = await createPoolBatch(admin.tenantId, admin.id, { receivers: [{ ref: "spp-e2e", amount: AMOUNT }] });
 const row = batch.results[0];
