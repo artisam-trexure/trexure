@@ -15,6 +15,7 @@ import { Icon } from "@/components/ui/Icon";
 import { RUN_STATUS, LINE_STATUS, type RunStatus, type LineStatus } from "../_lib/status";
 import { peso, day } from "../_lib/format";
 import { ApproveButton, ExecuteButton, RecomputeButton, RetryLineButton } from "./_components/run-actions";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -153,7 +154,7 @@ export default async function PayrollRunPage({
       )}
 
       <section className="bg-surface border border-outline-variant rounded-xl shadow-xl shadow-black/5 overflow-hidden">
-        <div className="overflow-x-auto">
+        <TableScroll>
           <table className="w-full border-collapse">
             <thead className="bg-surface-container-low border-b border-outline-variant">
               <tr>
@@ -204,7 +205,7 @@ export default async function PayrollRunPage({
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </section>
     </main>
   );

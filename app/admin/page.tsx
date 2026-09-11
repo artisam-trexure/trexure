@@ -6,6 +6,7 @@ import { CSRF_COOKIE_NAME } from "../../lib/auth/csrf";
 import { listTenantsWithCounts, listWebhookEvents, recentAuditLogs } from "../../lib/admin/queries";
 import { CreateUserForm } from "./_components/create-user-form";
 import { HealthPanel } from "./_components/health-panel";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -38,20 +39,22 @@ export default async function AdminPage() {
 
       <section className={card}>
         <h2 className="font-geist text-headline-md text-on-surface mb-6">Tenants &amp; Users</h2>
-        <table className="w-full border-collapse">
-          <thead className="bg-surface-container-low border-b border-outline-variant">
-            <tr><th className={th}>Tenant</th><th className={th}>Users</th><th className={th}>Created</th></tr>
-          </thead>
-          <tbody>
-            {tenants.map((t) => (
-              <tr key={t.id} className="border-b border-outline-variant last:border-0">
-                <td className={`${td} font-mono`}>{t.name}</td>
-                <td className={`${td} font-mono`}>{t.userCount}</td>
-                <td className={`${td} font-mono text-on-surface-variant`}>{t.createdAt.toISOString().slice(0, 10)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TableScroll>
+          <table className="w-full border-collapse">
+            <thead className="bg-surface-container-low border-b border-outline-variant">
+              <tr><th className={th}>Tenant</th><th className={th}>Users</th><th className={th}>Created</th></tr>
+            </thead>
+            <tbody>
+              {tenants.map((t) => (
+                <tr key={t.id} className="border-b border-outline-variant last:border-0">
+                  <td className={`${td} font-mono`}>{t.name}</td>
+                  <td className={`${td} font-mono`}>{t.userCount}</td>
+                  <td className={`${td} font-mono text-on-surface-variant`}>{t.createdAt.toISOString().slice(0, 10)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
 
       <section className={card}>
@@ -89,22 +92,24 @@ export default async function AdminPage() {
         <p className="text-body-sm text-on-surface-variant mb-6">
           Sensitive actions: logins, view-key decrypts, key creation, and admin operations.
         </p>
-        <table className="w-full border-collapse">
-          <thead className="bg-surface-container-low border-b border-outline-variant">
-            <tr><th className={th}>When</th><th className={th}>Action</th><th className={th}>Actor</th><th className={th}>Tenant</th><th className={th}>Target</th></tr>
-          </thead>
-          <tbody>
-            {audits.map((a) => (
-              <tr key={a.id} className="border-b border-outline-variant last:border-0">
-                <td className={`${td} font-mono text-on-surface-variant`}>{a.createdAt.toISOString()}</td>
-                <td className={`${td} font-mono text-primary`}>{a.action}</td>
-                <td className={`${td} font-mono text-on-surface-variant`}>{a.userId ?? "—"}</td>
-                <td className={`${td} font-mono text-on-surface-variant`}>{a.tenantId ?? "—"}</td>
-                <td className={`${td} font-mono text-on-surface-variant`}>{a.target ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TableScroll>
+          <table className="w-full border-collapse">
+            <thead className="bg-surface-container-low border-b border-outline-variant">
+              <tr><th className={th}>When</th><th className={th}>Action</th><th className={th}>Actor</th><th className={th}>Tenant</th><th className={th}>Target</th></tr>
+            </thead>
+            <tbody>
+              {audits.map((a) => (
+                <tr key={a.id} className="border-b border-outline-variant last:border-0">
+                  <td className={`${td} font-mono text-on-surface-variant`}>{a.createdAt.toISOString()}</td>
+                  <td className={`${td} font-mono text-primary`}>{a.action}</td>
+                  <td className={`${td} font-mono text-on-surface-variant`}>{a.userId ?? "—"}</td>
+                  <td className={`${td} font-mono text-on-surface-variant`}>{a.tenantId ?? "—"}</td>
+                  <td className={`${td} font-mono text-on-surface-variant`}>{a.target ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
     </main>
   );

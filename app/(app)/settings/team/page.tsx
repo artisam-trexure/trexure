@@ -9,6 +9,7 @@ import { getTeamView } from "./_lib/team-view";
 import { InviteMemberPanel } from "./_components/invite-member-panel";
 import { MemberRow } from "./_components/member-row";
 import { RevokeInviteButton } from "./_components/revoke-invite-button";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -32,57 +33,61 @@ export default async function TeamPage(): Promise<JSX.Element> {
 
       <section className="bg-surface border border-outline-variant rounded-xl shadow-xl shadow-black/5 overflow-hidden">
         <h2 className="font-geist text-headline-md text-on-surface px-4 pt-6 pb-4">Members</h2>
-        <table className="w-full border-collapse">
-          <thead className="bg-surface-container-low border-y border-outline-variant">
-            <tr>
-              <th className={th}>User</th>
-              <th className={th}>Role</th>
-              <th className={th}>Status</th>
-              <th className={th}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => (
-              <MemberRow
-                key={m.id}
-                id={m.id}
-                username={m.username}
-                role={m.role}
-                deactivated={m.deactivatedAt !== null}
-                isSelf={m.id === user.id}
-                lastAdmin={m.role === "ADMIN" && activeAdmins <= 1}
-                csrfToken={csrfToken}
-              />
-            ))}
-          </tbody>
-        </table>
+        <TableScroll>
+          <table className="w-full border-collapse">
+            <thead className="bg-surface-container-low border-y border-outline-variant">
+              <tr>
+                <th className={th}>User</th>
+                <th className={th}>Role</th>
+                <th className={th}>Status</th>
+                <th className={th}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((m) => (
+                <MemberRow
+                  key={m.id}
+                  id={m.id}
+                  username={m.username}
+                  role={m.role}
+                  deactivated={m.deactivatedAt !== null}
+                  isSelf={m.id === user.id}
+                  lastAdmin={m.role === "ADMIN" && activeAdmins <= 1}
+                  csrfToken={csrfToken}
+                />
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
 
       <section className="bg-surface border border-outline-variant rounded-xl shadow-xl shadow-black/5 overflow-hidden">
         <h2 className="font-geist text-headline-md text-on-surface px-4 pt-6 pb-4">Pending invitations</h2>
-        <table className="w-full border-collapse">
-          <thead className="bg-surface-container-low border-y border-outline-variant">
-            <tr>
-              <th className={th}>Email</th>
-              <th className={th}>Role</th>
-              <th className={th}>Expires</th>
-              <th className={th}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {invites.length === 0 && (
-              <tr><td className={`${td} text-on-surface-variant`} colSpan={4}>No pending invitations.</td></tr>
-            )}
-            {invites.map((i) => (
-              <tr key={i.id} className="border-b border-outline-variant last:border-0">
-                <td className={`${td} font-mono`}>{i.email}</td>
-                <td className={td}>{ROLE_LABELS[i.role]}</td>
-                <td className={`${td} font-mono text-on-surface-variant`}>{i.expiresAt.toISOString().slice(0, 10)}</td>
-                <td className={`${td} text-right`}><RevokeInviteButton id={i.id} csrfToken={csrfToken} /></td>
+        <TableScroll>
+          <table className="w-full border-collapse">
+            <thead className="bg-surface-container-low border-y border-outline-variant">
+              <tr>
+                <th className={th}>Email</th>
+                <th className={th}>Role</th>
+                <th className={th}>Expires</th>
+                <th className={th}></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {invites.length === 0 && (
+                <tr><td className={`${td} text-on-surface-variant`} colSpan={4}>No pending invitations.</td></tr>
+              )}
+              {invites.map((i) => (
+                <tr key={i.id} className="border-b border-outline-variant last:border-0">
+                  <td className={`${td} font-mono`}>{i.email}</td>
+                  <td className={td}>{ROLE_LABELS[i.role]}</td>
+                  <td className={`${td} font-mono text-on-surface-variant`}>{i.expiresAt.toISOString().slice(0, 10)}</td>
+                  <td className={`${td} text-right`}><RevokeInviteButton id={i.id} csrfToken={csrfToken} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
     </main>
   );

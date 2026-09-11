@@ -11,6 +11,7 @@ import { requireSession } from "@/lib/auth/session";
 import { forTenant } from "@/lib/db";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { formatCorridor, formatDate, formatMoney } from "@/lib/ui/format";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -48,39 +49,41 @@ export default async function DashboardPage(): Promise<JSX.Element> {
       </div>
 
       <section className="bg-surface border border-outline-variant rounded-xl shadow-xl shadow-black/5 overflow-hidden">
-        <header className="px-6 py-4 border-b border-outline-variant flex items-center justify-between">
+        <header className="px-4 sm:px-6 py-4 border-b border-outline-variant flex items-center justify-between">
           <h2 className="font-geist text-headline-md text-on-surface">Recent Payments</h2>
           <Link href="/payments" className="text-body-sm text-primary hover:underline">View all</Link>
         </header>
-        <table className="w-full text-left">
-          <thead>
-            <tr className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">
-              <th className="px-6 py-3">Status</th>
-              <th className="px-6 py-3">Amount</th>
-              <th className="px-6 py-3">Corridor</th>
-              <th className="px-6 py-3">Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {kpis.recent.length === 0 && (
-              <tr>
-                <td colSpan={4} className="px-6 py-10 text-center text-on-surface-variant">No payments yet.</td>
+        <TableScroll>
+          <table className="w-full text-left">
+            <thead>
+              <tr className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">
+                <th className="px-4 sm:px-6 py-3">Status</th>
+                <th className="px-4 sm:px-6 py-3">Amount</th>
+                <th className="px-4 sm:px-6 py-3">Corridor</th>
+                <th className="px-4 sm:px-6 py-3">Created</th>
               </tr>
-            )}
-            {kpis.recent.map((p) => (
-              <tr key={p.id} className="border-t border-outline-variant hover:bg-surface-container-low">
-                <td className="px-6 py-4">
-                  <Link href={`/payments/${p.id}`}>
-                    <StatusBadge status={p.status} />
-                  </Link>
-                </td>
-                <td className="px-6 py-4 font-mono text-body-sm">{formatMoney(p.sourceAmount, p.sourceAsset)}</td>
-                <td className="px-6 py-4 font-mono text-body-sm text-on-surface-variant">{formatCorridor(p.corridorFrom, p.corridorTo)}</td>
-                <td className="px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.createdAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {kpis.recent.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-6 py-10 text-center text-on-surface-variant">No payments yet.</td>
+                </tr>
+              )}
+              {kpis.recent.map((p) => (
+                <tr key={p.id} className="border-t border-outline-variant hover:bg-surface-container-low">
+                  <td className="px-4 sm:px-6 py-4">
+                    <Link href={`/payments/${p.id}`}>
+                      <StatusBadge status={p.status} />
+                    </Link>
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 font-mono text-body-sm">{formatMoney(p.sourceAmount, p.sourceAsset)}</td>
+                  <td className="px-4 sm:px-6 py-4 font-mono text-body-sm text-on-surface-variant">{formatCorridor(p.corridorFrom, p.corridorTo)}</td>
+                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
     </div>
   );

@@ -5,6 +5,42 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Tables scroll on mobile: `<TableScroll>` on all 19 table screens — #255
+
+First child of the mobile-responsiveness epic #254, and the one with a confirmed
+data-unreachable bug: `/payments` wrapped its table in an `overflow-hidden` card
+with no inner scroll container, so on a 390px phone the trailing columns
+(Corridor, Created, Settled) were clipped with no way to reach them — on the
+most-used screen in the product. The dashboard, `/settings/*`, `/admin/*` and
+the employee portal had the same shape.
+
+**What landed**
+
+- `components/ui/TableScroll.tsx` — a one-line `overflow-x-auto trx-scroll`
+  wrapper, the pattern `employees/page.tsx` and `reports/payroll` already used
+  by hand. Cards keep their `overflow-hidden` (it clips the rounded corners);
+  the table nests inside `TableScroll` so it scrolls *within* the card and the
+  page itself never scrolls horizontally.
+- Applied to **every `<table>` in the app layer** — 19 files, 22 tables (the
+  issue listed 13; payroll, team, activity feed and the employee portal shipped
+  more since). Hand-rolled `overflow-x-auto` divs were replaced with the
+  component so there is one pattern, not two.
+- Payments list + dashboard cells step from `px-4` to `px-6` at `sm:` so the
+  table needs less scrolling on a phone.
+- **Regression lock:** `components/ui/__tests__/TableScroll.test.tsx` walks
+  `app/**` and `components/**` and fails if any `<table` is not preceded by
+  `<TableScroll>` — so a new screen can't quietly regress. #258 will add the
+  browser-level 320/390px assertion on top of this.
+
+**Verified** in headless Chromium at 320px and 390px against the dev server
+(logged in as the seeded admin) across `/`, `/payments`, `/employees`,
+`/payroll`, `/reports{,/payroll,/fx,/yield}`, `/settings/{api-keys,team,activity}`,
+`/admin`, `/admin/webhooks`: every table is wider than its card (so the fix is
+load-bearing) and every one sits in a scrollable container; `scrollWidth ==
+clientWidth` on the document at both widths on every route.
+
+---
+
 ## Employee portal: how you get paid — #251
 
 The last sub-bullet of #225's Workstream D. An employee could see what they

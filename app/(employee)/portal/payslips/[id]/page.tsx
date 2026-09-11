@@ -7,6 +7,7 @@ import { requireEmployeeSession } from "@/lib/employee/session";
 import { getPortalPayslip, getPortalProfile, portalYtd } from "@/lib/employee/portal";
 import { peso, day } from "@/lib/payroll/payslip/format";
 import { Icon } from "@/components/ui/Icon";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -149,41 +150,43 @@ function LineTable({
 /** Its own horizontal scroll container, so the page body never scrolls sideways. */
 function Table({ columns, rows }: { columns: string[]; rows: string[][] }): JSX.Element {
   return (
-    <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface">
-      <table className="w-full border-collapse text-body-sm">
-        <thead className="border-b border-outline-variant bg-surface-container-low">
-          <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
-            {columns.map((c, i) => (
-              <th key={c} className={`px-4 py-3 font-medium ${i === columns.length - 1 ? "text-right" : ""}`}>
-                {c}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
-            <tr>
-              <td className="px-4 py-2.5 text-on-surface-variant" colSpan={columns.length}>
-                — none —
-              </td>
-            </tr>
-          )}
-          {rows.map((row, i) => (
-            <tr key={i} className="border-b border-outline-variant/50 last:border-0">
-              {row.map((cell, j) => (
-                <td
-                  key={j}
-                  className={`px-4 py-2.5 ${
-                    j === row.length - 1 ? "text-right font-mono text-on-surface" : "text-on-surface-variant"
-                  }`}
-                >
-                  {cell}
-                </td>
+    <div className="rounded-xl border border-outline-variant bg-surface overflow-hidden">
+      <TableScroll>
+        <table className="w-full border-collapse text-body-sm">
+          <thead className="border-b border-outline-variant bg-surface-container-low">
+            <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
+              {columns.map((c, i) => (
+                <th key={c} className={`px-4 py-3 font-medium ${i === columns.length - 1 ? "text-right" : ""}`}>
+                  {c}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td className="px-4 py-2.5 text-on-surface-variant" colSpan={columns.length}>
+                  — none —
+                </td>
+              </tr>
+            )}
+            {rows.map((row, i) => (
+              <tr key={i} className="border-b border-outline-variant/50 last:border-0">
+                {row.map((cell, j) => (
+                  <td
+                    key={j}
+                    className={`px-4 py-2.5 ${
+                      j === row.length - 1 ? "text-right font-mono text-on-surface" : "text-on-surface-variant"
+                    }`}
+                  >
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
     </div>
   );
 }

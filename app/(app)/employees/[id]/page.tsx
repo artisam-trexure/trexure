@@ -14,6 +14,7 @@ import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { Icon } from "@/components/ui/Icon";
 import { ConversionPanel } from "./ConversionPanel";
 import { AdvancePanel } from "./AdvancePanel";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -37,28 +38,30 @@ function PackageCard({ pkg, current }: { pkg: PackageView; current: boolean }): 
           {current ? "current" : `superseded ${pkg.supersededAt?.slice(0, 10) ?? ""}`}
         </span>
       </div>
-      <table className="mt-3 w-full text-body-sm">
-        <thead>
-          <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
-            <th className="py-1 font-medium">Item</th>
-            <th className="py-1 font-medium">Type</th>
-            <th className="py-1 font-medium text-right">Value</th>
-            <th className="py-1 font-medium">Cadence</th>
-            <th className="py-1 font-medium">Convertible</th>
-          </tr>
-        </thead>
-        <tbody className="font-mono">
-          {pkg.items.map((i) => (
-            <tr key={i.id} className="border-t border-outline-variant/50">
-              <td className="py-1.5 text-on-surface">{i.label}</td>
-              <td className="py-1.5 text-on-surface-variant">{i.type.toLowerCase().replace(/_/g, " ")}</td>
-              <td className="py-1.5 text-right text-on-surface">{itemAmount(i)}</td>
-              <td className="py-1.5 text-on-surface-variant">{i.cadence.toLowerCase()}</td>
-              <td className="py-1.5 text-on-surface-variant">{i.convertible ? "yes" : "—"}</td>
+      <TableScroll>
+        <table className="mt-3 w-full text-body-sm">
+          <thead>
+            <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
+              <th className="py-1 font-medium">Item</th>
+              <th className="py-1 font-medium">Type</th>
+              <th className="py-1 font-medium text-right">Value</th>
+              <th className="py-1 font-medium">Cadence</th>
+              <th className="py-1 font-medium">Convertible</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="font-mono">
+            {pkg.items.map((i) => (
+              <tr key={i.id} className="border-t border-outline-variant/50">
+                <td className="py-1.5 text-on-surface">{i.label}</td>
+                <td className="py-1.5 text-on-surface-variant">{i.type.toLowerCase().replace(/_/g, " ")}</td>
+                <td className="py-1.5 text-right text-on-surface">{itemAmount(i)}</td>
+                <td className="py-1.5 text-on-surface-variant">{i.cadence.toLowerCase()}</td>
+                <td className="py-1.5 text-on-surface-variant">{i.convertible ? "yes" : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { parseDateRange, toDateInput, rangeLabel } from "@/lib/reports/scope";
 import { buildReconciliationStatement } from "@/lib/reports/reconciliation";
 import { Icon } from "@/components/ui/Icon";
 import { ReportControls } from "./ReportControls";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -168,7 +169,7 @@ export default async function ReportsPage({
           <div className="px-5 py-3 border-b border-outline-variant">
             <h3 className="font-geist text-body-lg text-on-surface">Settled payments</h3>
           </div>
-          <div className="overflow-x-auto trx-scroll">
+          <TableScroll>
             <table className="w-full text-body-sm">
               <thead>
                 <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
@@ -207,14 +208,14 @@ export default async function ReportsPage({
                 )}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </div>
 
         <div className="bg-surface border border-outline-variant rounded-xl overflow-hidden">
           <div className="px-5 py-3 border-b border-outline-variant">
             <h3 className="font-geist text-body-lg text-on-surface">Exceptions</h3>
           </div>
-          <div className="overflow-x-auto trx-scroll">
+          <TableScroll>
             <table className="w-full text-body-sm">
               <thead>
                 <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
@@ -245,7 +246,7 @@ export default async function ReportsPage({
                 )}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </div>
       </section>
     </div>

@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { PaymentsFilters } from "./PaymentsFilters";
 import { formatCorridor, formatDate, formatMoney } from "@/lib/ui/format";
 import type { PaymentStatus } from "@/lib/ui/types";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -41,35 +42,37 @@ export default async function PaymentsPage({
       </div>
 
       <section className="bg-surface border border-outline-variant rounded-xl shadow-xl shadow-black/5 overflow-hidden">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">
-              <th className="px-6 py-3">Status</th>
-              <th className="px-6 py-3">Amount</th>
-              <th className="px-6 py-3">Corridor</th>
-              <th className="px-6 py-3">Created</th>
-              <th className="px-6 py-3">Settled</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-6 py-10 text-center text-on-surface-variant">No payments match these filters.</td>
+        <TableScroll>
+          <table className="w-full text-left">
+            <thead>
+              <tr className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">
+                <th className="px-4 sm:px-6 py-3">Status</th>
+                <th className="px-4 sm:px-6 py-3">Amount</th>
+                <th className="px-4 sm:px-6 py-3">Corridor</th>
+                <th className="px-4 sm:px-6 py-3">Created</th>
+                <th className="px-4 sm:px-6 py-3">Settled</th>
               </tr>
-            )}
-            {items.map((p) => (
-              <tr key={p.id} className="border-t border-outline-variant hover:bg-surface-container-low">
-                <td className="px-6 py-4">
-                  <Link href={`/payments/${p.id}`}><StatusBadge status={p.status} /></Link>
-                </td>
-                <td className="px-6 py-4 font-mono text-body-sm">{formatMoney(p.sourceAmount, p.sourceAsset)}</td>
-                <td className="px-6 py-4 font-mono text-body-sm text-on-surface-variant">{formatCorridor(p.corridorFrom, p.corridorTo)}</td>
-                <td className="px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.createdAt)}</td>
-                <td className="px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.settledAt)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-6 py-10 text-center text-on-surface-variant">No payments match these filters.</td>
+                </tr>
+              )}
+              {items.map((p) => (
+                <tr key={p.id} className="border-t border-outline-variant hover:bg-surface-container-low">
+                  <td className="px-4 sm:px-6 py-4">
+                    <Link href={`/payments/${p.id}`}><StatusBadge status={p.status} /></Link>
+                  </td>
+                  <td className="px-4 sm:px-6 py-4 font-mono text-body-sm">{formatMoney(p.sourceAmount, p.sourceAsset)}</td>
+                  <td className="px-4 sm:px-6 py-4 font-mono text-body-sm text-on-surface-variant">{formatCorridor(p.corridorFrom, p.corridorTo)}</td>
+                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.createdAt)}</td>
+                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.settledAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
 
       {nextCursor && (

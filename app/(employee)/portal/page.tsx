@@ -14,6 +14,7 @@ import { getPortalProfile, listPortalPayslips, portalYtd, getPayoutDestination }
 import { destroyEmployeeSession } from "@/lib/employee/session";
 import { formatDate } from "@/lib/ui/format";
 import { peso, day } from "@/lib/payroll/payslip/format";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -116,40 +117,42 @@ export default async function PortalPage(): Promise<JSX.Element> {
             Your payslips will appear here once your employer runs payroll on Trexure.
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface">
-            <table className="w-full border-collapse text-body-sm">
-              <thead className="border-b border-outline-variant bg-surface-container-low">
-                <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
-                  <th className="px-4 py-3 font-medium">Period</th>
-                  <th className="px-4 py-3 font-medium text-right">Gross</th>
-                  <th className="px-4 py-3 font-medium text-right">Deductions</th>
-                  <th className="px-4 py-3 font-medium text-right">Net</th>
-                  <th className="px-4 py-3 font-medium" />
-                </tr>
-              </thead>
-              <tbody>
-                {payslips.map((p) => (
-                  <tr key={p.id} className="border-b border-outline-variant/50 last:border-0">
-                    <td className="whitespace-nowrap px-4 py-2.5 text-on-surface">
-                      {day(p.periodStart)} – {day(p.periodEnd)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-on-surface-variant">{peso(p.grossPhp)}</td>
-                    <td className="px-4 py-2.5 text-right font-mono text-on-surface-variant">
-                      {peso(p.deductionsPhp)}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono font-bold text-on-surface">{peso(p.netPhp)}</td>
-                    <td className="px-4 py-2.5 text-right">
-                      <Link
-                        href={`/portal/payslips/${p.id}` as Route}
-                        className="text-body-sm font-bold text-primary hover:underline"
-                      >
-                        View
-                      </Link>
-                    </td>
+          <div className="rounded-xl border border-outline-variant bg-surface overflow-hidden">
+            <TableScroll>
+              <table className="w-full border-collapse text-body-sm">
+                <thead className="border-b border-outline-variant bg-surface-container-low">
+                  <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
+                    <th className="px-4 py-3 font-medium">Period</th>
+                    <th className="px-4 py-3 font-medium text-right">Gross</th>
+                    <th className="px-4 py-3 font-medium text-right">Deductions</th>
+                    <th className="px-4 py-3 font-medium text-right">Net</th>
+                    <th className="px-4 py-3 font-medium" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {payslips.map((p) => (
+                    <tr key={p.id} className="border-b border-outline-variant/50 last:border-0">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-on-surface">
+                        {day(p.periodStart)} – {day(p.periodEnd)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-on-surface-variant">{peso(p.grossPhp)}</td>
+                      <td className="px-4 py-2.5 text-right font-mono text-on-surface-variant">
+                        {peso(p.deductionsPhp)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono font-bold text-on-surface">{peso(p.netPhp)}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <Link
+                          href={`/portal/payslips/${p.id}` as Route}
+                          className="text-body-sm font-bold text-primary hover:underline"
+                        >
+                          View
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </div>
         )}
       </section>
@@ -157,31 +160,33 @@ export default async function PortalPage(): Promise<JSX.Element> {
       <section className="flex flex-col gap-stack-sm">
         <h2 className="font-geist text-headline-sm text-on-surface">Your compensation</h2>
         {profile.currentPackage ? (
-          <div className="overflow-x-auto rounded-xl border border-outline-variant bg-surface">
-            <table className="w-full border-collapse text-body-sm">
-              <thead className="border-b border-outline-variant bg-surface-container-low">
-                <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
-                  <th className="px-4 py-3 font-medium">Item</th>
-                  <th className="px-4 py-3 font-medium">Type</th>
-                  <th className="px-4 py-3 font-medium text-right">Amount</th>
-                  <th className="px-4 py-3 font-medium">Cadence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {profile.currentPackage.items.map((i, idx) => (
-                  <tr key={`${i.label}-${idx}`} className="border-b border-outline-variant/50 last:border-0">
-                    <td className="px-4 py-2.5 text-on-surface">{i.label}</td>
-                    <td className="px-4 py-2.5 text-on-surface-variant">
-                      {i.type.toLowerCase().replace(/_/g, " ")}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-on-surface">
-                      {i.amount ? `${i.amount} ${i.currency ?? ""}`.trim() : "—"}
-                    </td>
-                    <td className="px-4 py-2.5 text-on-surface-variant">{i.cadence.toLowerCase()}</td>
+          <div className="rounded-xl border border-outline-variant bg-surface overflow-hidden">
+            <TableScroll>
+              <table className="w-full border-collapse text-body-sm">
+                <thead className="border-b border-outline-variant bg-surface-container-low">
+                  <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
+                    <th className="px-4 py-3 font-medium">Item</th>
+                    <th className="px-4 py-3 font-medium">Type</th>
+                    <th className="px-4 py-3 font-medium text-right">Amount</th>
+                    <th className="px-4 py-3 font-medium">Cadence</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {profile.currentPackage.items.map((i, idx) => (
+                    <tr key={`${i.label}-${idx}`} className="border-b border-outline-variant/50 last:border-0">
+                      <td className="px-4 py-2.5 text-on-surface">{i.label}</td>
+                      <td className="px-4 py-2.5 text-on-surface-variant">
+                        {i.type.toLowerCase().replace(/_/g, " ")}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-on-surface">
+                        {i.amount ? `${i.amount} ${i.currency ?? ""}`.trim() : "—"}
+                      </td>
+                      <td className="px-4 py-2.5 text-on-surface-variant">{i.cadence.toLowerCase()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </div>
         ) : (
           <p className="text-body-sm text-on-surface-variant">No active compensation package on file.</p>

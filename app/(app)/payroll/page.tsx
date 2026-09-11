@@ -10,6 +10,7 @@ import { listRuns } from "@/lib/payroll/run/lifecycle";
 import { Icon } from "@/components/ui/Icon";
 import { RUN_STATUS, type RunStatus } from "./_lib/status";
 import { peso, day } from "./_lib/format";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export default async function PayrollRunsPage(): Promise<JSX.Element> {
       </div>
 
       <section className="bg-surface border border-outline-variant rounded-xl shadow-xl shadow-black/5 overflow-hidden">
-        <div className="overflow-x-auto">
+        <TableScroll>
           <table className="w-full border-collapse">
             <thead className="bg-surface-container-low border-b border-outline-variant">
               <tr>
@@ -88,7 +89,7 @@ export default async function PayrollRunsPage(): Promise<JSX.Element> {
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </section>
     </main>
   );

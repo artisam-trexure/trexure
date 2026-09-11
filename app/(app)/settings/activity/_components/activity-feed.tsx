@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, useSyncExternalStore, type JSX } from "r
 
 import type { AuditEntryView } from "@/lib/audit/feed";
 import { formatDate } from "@/lib/ui/format";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 const th = "text-left text-label-mono uppercase tracking-widest font-bold text-on-surface-variant px-4 py-3";
 const td = "px-4 py-3 text-body-sm text-on-surface";
@@ -132,31 +133,33 @@ export function ActivityFeed({
       {error && <p className="text-body-sm text-error">{error}</p>}
 
       <section className="bg-surface border border-outline-variant rounded-xl shadow-xl shadow-black/5 overflow-hidden">
-        <table className="w-full border-collapse">
-          <thead className="bg-surface-container-low border-b border-outline-variant">
-            <tr>
-              <th className={th}>When</th>
-              <th className={th}>Who</th>
-              <th className={th}>Action</th>
-              <th className={th}>Target</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.length === 0 && (
-              <tr><td className={`${td} text-on-surface-variant`} colSpan={4}>No activity recorded yet.</td></tr>
-            )}
-            {items.map((e) => (
-              <tr key={e.id} className="border-b border-outline-variant last:border-0">
-                <td className={`${td} font-mono text-on-surface-variant whitespace-nowrap`}>
-                  <Timestamp iso={e.createdAt} />
-                </td>
-                <td className={td}>{e.actor ?? <span className="text-on-surface-variant">system</span>}</td>
-                <td className={`${td} font-mono`}>{e.action}</td>
-                <td className={`${td} font-mono text-on-surface-variant break-all`}>{e.target ?? "—"}</td>
+        <TableScroll>
+          <table className="w-full border-collapse">
+            <thead className="bg-surface-container-low border-b border-outline-variant">
+              <tr>
+                <th className={th}>When</th>
+                <th className={th}>Who</th>
+                <th className={th}>Action</th>
+                <th className={th}>Target</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
+                <tr><td className={`${td} text-on-surface-variant`} colSpan={4}>No activity recorded yet.</td></tr>
+              )}
+              {items.map((e) => (
+                <tr key={e.id} className="border-b border-outline-variant last:border-0">
+                  <td className={`${td} font-mono text-on-surface-variant whitespace-nowrap`}>
+                    <Timestamp iso={e.createdAt} />
+                  </td>
+                  <td className={td}>{e.actor ?? <span className="text-on-surface-variant">system</span>}</td>
+                  <td className={`${td} font-mono`}>{e.action}</td>
+                  <td className={`${td} font-mono text-on-surface-variant break-all`}>{e.target ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
 
       {cursor && (

@@ -3,6 +3,7 @@
 import { useState, type JSX } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { TableScroll } from "@/components/ui/TableScroll";
 
 type ConvertibleItem = {
   packageItemId: string;
@@ -118,7 +119,7 @@ export function ConversionPanel({
         <div className="px-5 py-3 border-b border-outline-variant">
           <h3 className="font-geist text-body-lg text-on-surface">Conversions</h3>
         </div>
-        <div className="overflow-x-auto trx-scroll">
+        <TableScroll>
           <table className="w-full text-body-sm">
             <thead>
               <tr className="text-left text-label-mono uppercase tracking-widest text-on-surface-variant/70">
@@ -176,7 +177,7 @@ export function ConversionPanel({
               )}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       </div>
 
       {error && <p className="text-body-sm text-error">{error}</p>}
