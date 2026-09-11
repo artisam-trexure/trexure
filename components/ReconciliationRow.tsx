@@ -3,7 +3,7 @@
 import type { JSX } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { truncateHash } from "@/lib/ui/format";
+import { Hash } from "@/components/ui/Hash";
 
 function LegCard({
   icon,
@@ -31,7 +31,7 @@ function LegCard({
       </div>
       <p className="mt-4 text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{title}</p>
       <p className="mt-1 text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/50">{refLabel}</p>
-      <p className="mt-0.5 font-mono text-code-block text-on-surface/80 break-all">{truncateHash(refValue, 10, 6)}</p>
+      <p className="mt-0.5 min-w-0 text-code-block text-on-surface/80"><Hash value={refValue} head={10} /></p>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { resolveDisclosureLink } from "@/lib/reports/disclosure-link";
 import { verifyAttestation } from "@/lib/reports/attestation";
 import { VerifyOnChain } from "./VerifyOnChain";
+import { Hash } from "@/components/ui/Hash";
 
 export const dynamic = "force-dynamic";
 // A tokenized disclosure must never be indexed or followed by crawlers.
@@ -16,7 +17,7 @@ function Row({ label, value }: { label: string; value: string }): JSX.Element {
   return (
     <div className="flex flex-col gap-0.5 py-2 border-t border-outline-variant/60">
       <span className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">{label}</span>
-      <span className="font-mono text-body-sm text-on-surface break-all">{value || "—"}</span>
+      <span className="min-w-0 text-body-sm text-on-surface">{value ? <Hash value={value} full copy /> : "—"}</span>
     </div>
   );
 }

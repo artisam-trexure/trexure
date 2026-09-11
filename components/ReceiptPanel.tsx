@@ -4,6 +4,7 @@ import { useState, type JSX } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { CopyButton } from "@/components/ui/CopyButton";
 import type { Receipt } from "@/lib/ui/types";
+import { Hash } from "@/components/ui/Hash";
 
 function Line({ label, value }: { label: string; value: string }): JSX.Element {
   return (
@@ -84,16 +85,16 @@ export function ReceiptPanel({ receipt, onExport }: { receipt: DisplayReceipt; o
 
           <div className="mt-6 bg-surface-container-low rounded-lg border border-outline-variant p-4">
             <p className="text-label-mono uppercase tracking-widest font-bold text-primary/70">Transaction ID</p>
-            <p className="mt-1 font-mono text-code-block break-all text-on-surface/80">{receipt.onchain.txHash}</p>
+            <p className="mt-1 min-w-0 text-code-block text-on-surface/80"><Hash value={receipt.onchain.txHash} full copy /></p>
             {receipt.fiat?.bankRef ? (
               <>
                 <p className="mt-2 text-label-mono uppercase tracking-widest font-bold text-primary/70">Bank Reference</p>
-                <p className="mt-1 font-mono text-code-block break-all text-on-surface/80">{receipt.fiat.bankRef}</p>
+                <p className="mt-1 min-w-0 text-code-block text-on-surface/80"><Hash value={receipt.fiat.bankRef} full copy /></p>
               </>
             ) : receipt.onchain.nullifierHash ? (
               <>
                 <p className="mt-2 text-label-mono uppercase tracking-widest font-bold text-primary/70">Nullifier</p>
-                <p className="mt-1 font-mono text-code-block break-all text-on-surface/80">{receipt.onchain.nullifierHash}</p>
+                <p className="mt-1 min-w-0 text-code-block text-on-surface/80"><Hash value={receipt.onchain.nullifierHash} full copy /></p>
               </>
             ) : null}
           </div>

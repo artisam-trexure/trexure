@@ -5,6 +5,46 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Long identifiers no longer break mobile layout: shared `<Hash>` — #256
+
+Second child of the mobile-responsiveness epic #254. The app renders a lot of
+unbreakable 56–64 character strings — Stellar addresses, tx hashes, `0x…`
+commitments/proofHashes, API keys, webhook secrets, claim notes — and handled
+them ad hoc: three copies of a private `short()` helper (pool rail, batch rail,
+pool payment detail), `truncateHash` in one place, `break-all` in a dozen others,
+nothing at all in some. An unbroken 64-char string in a flex/grid child forces
+the container wider than a 320px viewport — the most common cause of whole-page
+horizontal scroll and the hardest to spot in review.
+
+**What landed**
+
+- `components/ui/Hash.tsx` — one component for every identifier:
+  - default **middle-truncates** (`GA6N25U5…I3P6CQ`, head 8 / tail 6) with the
+    full value in `title` and a `data-full-value` attribute;
+  - `full` renders the whole value with `break-all` (receipts, verify/disclosure
+    pages — where the entire value must be visible);
+  - `copy` adds an inline copy icon that **always copies the complete value**,
+    never the ellipsised one;
+  - prose / short values (anything with whitespace, or ≤ head+tail+1 chars) are
+    passed through untouched, so it is safe on mixed label/value rows;
+  - the root is `min-w-0 max-w-full` so it can shrink inside a grid/flex child.
+- Applied across every surface that renders these values: payment detail
+  (`PaymentLifecycle` on-chain rows, `PublicLedgerView` proofHash, `EnclavePanel`
+  decrypted sender/recipient, `TransactionCard`), `ReceiptPanel` + `PoolReceiptCard`
+  (full), public `/verify/[token]` (full + copy), pool rails + `PoolPaymentDetail`
+  (replacing the three `short()` copies), `ReconciliationRow`, activity feed and
+  admin webhooks tables, and the reveal-once API-key / webhook-secret panels.
+  Parent `dd`/`span`/`td` cells got `min-w-0` where they sit in a flex row.
+- Tests: `Hash.test.tsx` (truncation + title, full variant, prose passthrough,
+  copy yields the full string); existing `ReceiptPanel` / `PoolReceiptCard`
+  suites unchanged and green.
+
+**Verified** in headless Chromium at 320px and 390px: payment detail, receipt,
+pool batch detail, `/settings/activity`, `/admin/webhooks`, `/reports` — no
+page-level horizontal scroll on any of them.
+
+---
+
 ## Tables scroll on mobile: `<TableScroll>` on all 19 table screens — #255
 
 First child of the mobile-responsiveness epic #254, and the one with a confirmed

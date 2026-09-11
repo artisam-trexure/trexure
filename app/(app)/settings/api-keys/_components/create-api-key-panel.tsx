@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Hash } from "@/components/ui/Hash";
 
 const inputCls =
   "flex-1 bg-surface border border-outline rounded-lg px-4 py-2.5 text-body-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none";
@@ -52,7 +53,7 @@ export function CreateApiKeyPanel({ csrfToken }: { csrfToken: string }) {
         <div className="mt-4 bg-surface-container-low border border-accent/30 rounded-lg p-4">
           <p className="text-label-mono uppercase tracking-widest font-bold text-accent mb-2">Secret — copy now, shown once</p>
           <div className="flex items-center gap-3">
-            <code className="font-mono text-code-block break-all text-on-surface/80 flex-1">{plaintext}</code>
+            <code className="min-w-0 text-code-block text-on-surface/80 flex-1"><Hash value={plaintext} full /></code>
             <button
               type="button"
               onClick={() => navigator.clipboard.writeText(plaintext)}

@@ -1,6 +1,7 @@
 import type { JSX } from "react";
 
 import { Icon } from "@/components/ui/Icon";
+import { Hash } from "@/components/ui/Hash";
 
 /**
  * Renders a settled receipt for a pool payment (P6, #88). Handles BOTH shapes:
@@ -28,7 +29,7 @@ function Line({ label, value }: { label: string; value: string }): JSX.Element {
   return (
     <div className="flex items-center justify-between gap-4 py-2 border-b border-outline-variant last:border-0">
       <span className="text-body-sm text-on-surface-variant">{label}</span>
-      <span className="font-mono text-body-sm text-on-surface break-all text-right">{value}</span>
+      <span className="min-w-0 text-body-sm text-on-surface text-right"><Hash value={value} full /></span>
     </div>
   );
 }

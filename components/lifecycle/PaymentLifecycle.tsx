@@ -9,6 +9,7 @@ import { ReconciliationRow } from "@/components/ReconciliationRow";
 import { ReceiptPanel } from "@/components/ReceiptPanel";
 import { apiGet, apiPost, ApiError } from "@/lib/api/client";
 import type { DecryptedPayload, PaymentDetail, Receipt } from "@/lib/ui/types";
+import { Hash } from "@/components/ui/Hash";
 
 type PaymentPoll = { status: PaymentDetail["status"]; legs: PaymentDetail["legs"]; hasReceipt: boolean };
 
@@ -182,7 +183,7 @@ export function PaymentLifecycle({
             ].map((r) => (
               <div key={r.label}>
                 <dt className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{r.label}</dt>
-                <dd className="mt-0.5 font-mono text-code-block break-all text-on-surface/80">{r.value}</dd>
+                <dd className="mt-0.5 min-w-0 text-code-block text-on-surface/80"><Hash value={r.value} copy /></dd>
               </div>
             ))}
           </dl>

@@ -7,6 +7,7 @@ import { parseBatchRecipients, BATCH_IMPORT_MAX } from "@/lib/pool/batch-import"
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { Hash } from "@/components/ui/Hash";
 
 type Row = { amount: string; ref: string; email: string };
 
@@ -39,7 +40,6 @@ type BatchResult = {
 };
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.detail ?? e.message : "Something went wrong");
-const short = (s: string) => `${s.slice(0, 8)}…${s.slice(-6)}`;
 const emptyRow = (): Row => ({ amount: "10", ref: "", email: "" });
 
 /** The single copy-paste block a payer hands to one receiver. */
@@ -72,7 +72,7 @@ function TxLink({ url, hash, label }: { url: string; hash: string; label: string
       className="inline-flex items-center gap-1.5 text-primary hover:underline font-medium"
     >
       <Icon name="open_in_new" className="text-[16px]" />
-      {label} {short(hash)}
+      {label} <Hash value={hash} />
     </a>
   );
 }

@@ -9,9 +9,9 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { Timeline } from "@/components/pool/Timeline";
 import { PoolReceiptCard, type ReceiptLike } from "@/components/pool/PoolReceiptCard";
 import type { PaymentDetail, DecryptedPayload } from "@/lib/ui/types";
+import { Hash } from "@/components/ui/Hash";
 
 const explorerTx = (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}`;
-const short = (s: string) => (s.length > 16 ? `${s.slice(0, 8)}…${s.slice(-6)}` : s);
 const errText = (e: unknown) => (e instanceof ApiError ? e.detail ?? e.message : "Something went wrong");
 
 function Card({ title, icon, children }: { title: string; icon: string; children: React.ReactNode }): JSX.Element {
@@ -82,7 +82,7 @@ export function PoolPaymentDetail({
           </div>
           <div className={rowCls}>
             <span className="text-on-surface-variant">Intent</span>
-            <span className="font-mono text-on-surface">{short(payment.intentId)}</span>
+            <span className="text-on-surface"><Hash value={payment.intentId} copy /></span>
           </div>
         </div>
       </Card>
@@ -98,7 +98,7 @@ export function PoolPaymentDetail({
             {l.txHash && (
               <a href={explorerTx(l.txHash)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-primary hover:underline text-body-sm font-medium">
                 <Icon name="open_in_new" className="text-[16px]" />
-                {short(l.txHash)}
+                <Hash value={l.txHash} />
               </a>
             )}
             {l.bankRef && <span className="text-body-sm text-on-surface-variant">Bank ref: {l.bankRef}</span>}

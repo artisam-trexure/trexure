@@ -4,6 +4,7 @@ import { useState, type JSX } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { apiPost, ApiError } from "@/lib/api/client";
 import type { DecryptedPayload } from "@/lib/ui/types";
+import { Hash } from "@/components/ui/Hash";
 
 export function EnclavePanel({
   paymentId,
@@ -69,7 +70,7 @@ export function EnclavePanel({
             ].map((r) => (
               <div key={r.label} className="flex items-center justify-between gap-4 border-b border-outline-variant pb-3">
                 <dt className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{r.label}</dt>
-                <dd className="font-mono text-code-block text-on-surface/80 break-all text-right">{r.value}</dd>
+                <dd className="min-w-0 text-code-block text-on-surface/80 text-right"><Hash value={r.value} copy /></dd>
               </div>
             ))}
             <div className="flex items-center justify-between gap-4">

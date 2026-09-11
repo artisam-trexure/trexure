@@ -2,6 +2,7 @@
 
 import type { JSX } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { Hash } from "@/components/ui/Hash";
 
 export function TransactionCard({
   rows,
@@ -23,7 +24,7 @@ export function TransactionCard({
         {rows.map((r) => (
           <div key={r.label} className="flex items-center justify-between gap-4">
             <dt className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{r.label}</dt>
-            <dd className="font-mono text-code-block text-on-surface/80 break-all text-right">{r.value}</dd>
+            <dd className="min-w-0 text-code-block text-on-surface/80 text-right"><Hash value={r.value} copy={!shielded} /></dd>
           </div>
         ))}
       </dl>

@@ -3,6 +3,7 @@
 import type { JSX } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { TransactionCard } from "@/components/TransactionCard";
+import { Hash } from "@/components/ui/Hash";
 
 export function PublicLedgerView({
   proofHash,
@@ -29,8 +30,8 @@ export function PublicLedgerView({
       <div className="bg-surface border border-outline-variant rounded-xl p-8 shadow-xl shadow-black/5 flex flex-col gap-stack-md">
         <div>
           <p className="text-label-mono uppercase tracking-widest font-bold text-primary/70">Proof Hash</p>
-          <p className="mt-1 font-mono text-code-block break-all text-on-surface/80">
-            {proofHash ?? "awaiting on-chain confirmation…"}
+          <p className="mt-1 min-w-0 text-code-block text-on-surface/80">
+            {proofHash ? <Hash value={proofHash} copy /> : "awaiting on-chain confirmation…"}
           </p>
         </div>
         <TransactionCard rows={shieldedRows} shielded />

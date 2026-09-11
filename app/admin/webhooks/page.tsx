@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireSession } from "../../../lib/auth/session";
 import { listWebhookEvents } from "../../../lib/admin/queries";
 import { TableScroll } from "@/components/ui/TableScroll";
+import { Hash } from "@/components/ui/Hash";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export default async function AdminWebhooksPage() {
                   <tr key={e.id} className="border-b border-outline-variant last:border-0">
                     <td className={`${td} font-mono text-on-surface-variant`}>{e.createdAt.toISOString()}</td>
                     <td className={`${td} font-mono text-on-surface`}>{e.provider}</td>
-                    <td className={`${td} font-mono text-on-surface break-all`}>{e.externalId}</td>
+                    <td className={`${td} text-on-surface`}><Hash value={e.externalId} /></td>
                     <td className={td}>
                       <span className={`rounded text-[10px] font-bold uppercase tracking-widest px-2 py-1 ${e.verified ? "bg-primary/20 text-primary" : "bg-error-container text-error"}`}>
                         {e.verified ? "Verified" : "Unverified"}

@@ -5,6 +5,7 @@ import { useCallback, useRef, useState, useSyncExternalStore, type JSX } from "r
 import type { AuditEntryView } from "@/lib/audit/feed";
 import { formatDate } from "@/lib/ui/format";
 import { TableScroll } from "@/components/ui/TableScroll";
+import { Hash } from "@/components/ui/Hash";
 
 const th = "text-left text-label-mono uppercase tracking-widest font-bold text-on-surface-variant px-4 py-3";
 const td = "px-4 py-3 text-body-sm text-on-surface";
@@ -154,7 +155,7 @@ export function ActivityFeed({
                   </td>
                   <td className={td}>{e.actor ?? <span className="text-on-surface-variant">system</span>}</td>
                   <td className={`${td} font-mono`}>{e.action}</td>
-                  <td className={`${td} font-mono text-on-surface-variant break-all`}>{e.target ?? "—"}</td>
+                  <td className={`${td} text-on-surface-variant`}>{e.target ? <Hash value={e.target} /> : "—"}</td>
                 </tr>
               ))}
             </tbody>
