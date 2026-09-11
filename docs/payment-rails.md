@@ -130,7 +130,7 @@ Exchange, a BSP-licensed VASP).
 |---|---|
 | Rail B — fiat payout, shielded + reconciled → receipt | ✅ Live (anchor = Mock Anchor) |
 | Rail B — real PH off-ramp via **PDAX** | 🔭 Planned (verify API/anchor status above) |
-| Rail A — private on-chain XLM transfer (ShieldedPool) | 🔧 In build — #59 (P1 #60 merged; circuit/contract/E2E next) |
+| Rail A — private on-chain XLM transfer | ✅ Live on testnet — our own `ShieldedPool` (#59, default) **or Stellar Private Payments** behind `ENABLE_SPP_RAIL` (epic #266; shared ecosystem pool, ~2,900-note anonymity set). See `docs/spp/README.md`. |
 | Unified "choose your payout rail" UX | 🔭 Planned (once Rail A lands + a real anchor is wired) |
 
 > Cross-refs: reconciliation code — `lib/reconcile/matcher.ts`,

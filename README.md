@@ -68,7 +68,21 @@ Trexure's aim is a Stellar-native, ZK-private, auto-reconciling treasury layer t
 One Railway project runs two Node services — a Next.js **web** app and a standalone BullMQ **worker** — over a shared PostgreSQL 17 and Redis. A single privacy-shielded payment can settle down **either of two payout rails**:
 
 - **Rail B — private fiat payout (live).** The on-chain leg is a ZK commitment; a real off-ramp **anchor / VASP** (in the PH: **PDAX**; Mock Anchor in the demo) pays the recipient's **bank account**, and the worker reconciles the on-chain leg against the off-ramp payout by `intentId` → `SETTLED` + receipt.
-- **Rail A — private on-chain transfer (in build).** Real XLM moves through a Soroban `ShieldedPool` to **any recipient wallet**, with the sender↔recipient link hidden in zero-knowledge. There's no fiat leg to match here — the withdrawal tx *is* the settlement.
+- **Rail A — private on-chain transfer (live).** Real XLM moves through a privacy pool to **any recipient wallet**, with the sender↔recipient link hidden in zero-knowledge. There's no fiat leg to match here — the withdrawal tx *is* the settlement.
+
+**The confidential rail composes with the ecosystem primitive.** Behind a flag (`ENABLE_SPP_RAIL`) Rail A runs on **[Stellar Private Payments](https://github.com/NethermindEth/stellar-private-payments)** — Nethermind's official privacy pool for Stellar (Groth16 over BN254, Circom circuits, ASP compliance proofs, developer preview on testnet) — driven headlessly from the server as a platform operator identity. Our own depth-4 `ShieldedPool` + BLS12-381 verifier stays in the tree as the **reference implementation** and the default until a deployment opts in. What is *ours* either way is everything above the rail: reconciliation of the on-chain leg against the fiat leg, the accountant's receipt, the no-login auditor link, multi-tenant treasury, payroll, batch disbursement, reports and the anchor off-ramp.
+
+| | Trexure `ShieldedPool` (reference) | Stellar Private Payments (composed) |
+|---|---|---|
+| Curve / verifier | BLS12-381, Soroban host functions — ours | BN254, Circom Groth16 — Nethermind's, shared by the ecosystem |
+| Anonymity set (testnet, Sep 2026) | 16 leaves | ~2,900 notes and growing¹ |
+| Compliance | tenant view key | ASP allowlist/blocklist proofs, pool-admin Global View Key, selective-disclosure receipts² |
+| Who maintains circuits, keys, trusted setup | us | upstream (audit planned) |
+| Custody | server-signed | server-side operator identity — SPP keys derive deterministically from the Stellar secret³ |
+| History | our indexer (Postgres) | RPC events (~7 d) + a self-hosted bootnode archive⁴ |
+| Audit status | unaudited demo | unaudited developer preview, not mainnet-approved |
+
+¹ #223 spike, leaf index 2936 on the native-XLM pool · ² upstream `docs/src/{global_view_key,disclosure}.md` · ³ `sdk/native/src/zk/encryption.rs`, SEP-53 message `"Privacy Pool Key Derivation [v1]"` · ⁴ `docs/spp/bootnode.md`. Full write-up: [`docs/spp/README.md`](docs/spp/README.md), epic #266.
 
 See [`docs/payment-rails.md`](docs/payment-rails.md) for how reconciliation differs across the two rails and the honest privacy/KYC model of each.
 
@@ -285,16 +299,17 @@ privacy puzzle, which is why they're complementary rather than competing:
 | **On-chain value movement** | 🟡 not yet — `shielded_transfer` records a commitment; Rail B settles the value via fiat off-ramp | ✅ real confidential token transfer |
 | **Selective disclosure** | ✅ per-tenant view key, server-side, audit-logged | 🟡 auditor/decryption keys per the token design |
 | **Fiat reconciliation → receipt** | ✅ core product — matches on-chain + fiat legs into a Stripe-style receipt | ❌ out of scope (settlement primitive only) |
-| **Crypto primitive** | Bespoke Groth16 / BLS12-381 verifier + MiMC circuit | OpenZeppelin contract suite + Nethermind verifier |
+| **Crypto primitive** | Composes with **Stellar Private Payments** (Nethermind, BN254 Groth16, flag-gated); own Groth16 / BLS12-381 verifier + MiMC circuit kept as the reference implementation | OpenZeppelin contract suite + Nethermind verifier |
 | **Status** | 🟢 Live on Stellar testnet | 🟢 Shipped (June 2026) |
 
-The strongest end state is to **build Trexure's shielded pool *over* a confidential
-token** — hiding *who* **and** *how much* on-chain by reusing the audited
-OpenZeppelin/Nethermind verifier instead of hand-rolling MiMC + Groth16 — while keeping
-Trexure's reconciliation, view-key disclosure, and receipt layer on top. That
-build-vs-reuse decision is part of the on-chain roadmap below.
+The build-vs-reuse decision has been made: **compose, don't reinvent.** Trexure's
+private rail runs on Stellar's own privacy-pool primitive (Stellar Private Payments,
+flag-gated — see [Architecture](#architecture)) while keeping Trexure's reconciliation,
+view-key disclosure and receipt layer on top; the hand-rolled MiMC + Groth16 pool remains
+as a published reference implementation. Layering the pool *over* a confidential token —
+hiding *who* **and** *how much* on-chain — is the remaining step on the on-chain roadmap.
 
-**Roadmap for the on-chain layer:** the natural next step is to move real private *value*, not just anchor a commitment. As of June 2026 Stellar shipped **Confidential Tokens** (private SEP-41 balances/transfer amounts, via an OpenZeppelin contract suite + Nethermind verifier) and **Privacy Pools** — both aimed squarely at payroll/treasury. Migrating `shielded_transfer` onto those primitives replaces the bespoke recorder with real, compliant private value transfer while keeping the same selective-disclosure model.
+**Roadmap for the on-chain layer:** as of June 2026 Stellar shipped **Confidential Tokens** (private SEP-41 balances/transfer amounts, via an OpenZeppelin contract suite + Nethermind verifier) and **Privacy Pools** (Stellar Private Payments). Trexure now composes with the latter; migrating `shielded_transfer`'s commitment-recorder role onto a confidential token is what remains. Neither changes the mainnet story — SPP is unaudited and testnet-only.
 
 ### Live on Stellar testnet
 
@@ -346,7 +361,7 @@ An honest snapshot of what is real, what is mocked, and what is next. The reconc
 | New-payment on-chain submission (`shielded_transfer`) | ✅ **Real testnet tx**, but a *commitment recorder* — no value movement, no notes/nullifiers |
 | Fiat anchor | 🟡 **Mock Anchor only** — fires the *same* HMAC-signed webhook a real anchor would; a real SEP-24/SEP-31 anchor (or Xendit) is a drop-in via `ANCHOR_PROVIDER` |
 | Network | 🟡 **Testnet only** (enforced by the `STELLAR_NETWORK` schema) |
-| Privacy pool / value-moving confidential transfer | 🔭 **Roadmap** — migrate to Stellar Confidential Tokens / Privacy Pools |
+| Privacy pool / value-moving confidential transfer | ✅ **Real on testnet** — batch deposits + claim withdraws move XLM through **Stellar Private Payments** (`ENABLE_SPP_RAIL`, epic #266; live-verified end to end) or, by default, our own depth-4 `ShieldedPool`. Unaudited developer preview, testnet only |
 
 Feature flags & defaults: `ENABLE_NEW_PAYMENTS=true`, `ZK_PROVING=live`, `SEED_ONCHAIN=false` (set `true` + a funded key to make the seeded/signup sample payment a real testnet tx), `ANCHOR_PROVIDER=mock-anchor`, `ENABLE_MOCK_ANCHOR=true` (set `false` in production). Test suite: **233 tests** across 61 files (`pnpm run ci`).
 

@@ -5,6 +5,39 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Stellar Private Payments rail — P5: positioning — "composes with SPP" — #271
+
+Last phase of epic #266. With P1 (#272) merged and the payout path (#273) and
+self-hosted bootnode (#274) LGTM'd, the docs and pitch now say what is true:
+Trexure **composes with** Stellar's own privacy-pool primitive rather than
+reinventing it, and our hand-rolled pool is the published reference
+implementation.
+
+**What landed**
+
+- README **Architecture**: Rail A is "live", runs on Stellar Private Payments
+  behind `ENABLE_SPP_RAIL`, with a sourced comparison table (curve/verifier,
+  anonymity set 16 vs ~2,900, compliance primitives, who maintains
+  circuits/keys, custody, history, audit status) and the "what is ours"
+  paragraph. **Trexure vs. Confidential Tokens**: the build-vs-reuse decision is
+  recorded as made ("compose, don't reinvent"); roadmap paragraph updated.
+  **Current state** row for the privacy pool flipped from 🔭 roadmap to ✅ real
+  on testnet, with the unaudited/testnet caveat kept.
+- `docs/payment-rails.md` status table: Rail A live (own pool or SPP).
+- `docs/demo/pitch-deck-script.md`: a ready answer to *"did you build your own
+  privacy pool?"* — built one as the reference, then composed with the
+  ecosystem primitive; moat is the layer above; caveat volunteered.
+- `docs/spp/README.md`: "What stays ours" section (reconciliation, receipt,
+  auditor link, multi-tenant treasury, payroll, anchor).
+- `.env.example`: the local-bootnode hint promised on #274.
+
+Every number in the comparison table is footnoted to the #223 spike comment or
+an upstream source file. SCF/pitch *issues* (#208, #212, #215) are left for
+the humans who own those submissions; the README/pitch-script wording is what
+they can lift.
+
+---
+
 ## Stellar Private Payments rail — P4: self-hosted bootnode — #270
 
 Stellar RPC retains contract events ~7 days (120,960 ledgers on the SDF

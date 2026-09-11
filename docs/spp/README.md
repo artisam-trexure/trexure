@@ -21,6 +21,23 @@ leg, the accountant's receipt, the no-login auditor link, multi-tenant
 treasury, HR/payroll, batch disbursement, reports, the anchor off-ramp — sits
 above it and is unchanged.
 
+## What stays ours
+
+SPP is a **rail**. It does not do any of this, and none of it changes when the
+rail underneath is swapped:
+
+- automatic reconciliation of the on-chain leg against the fiat leg into one
+  settled payment (`intentId` stays off-chain; the leg keys on txHash /
+  recipient / amount, which SPP exposes);
+- the Stripe-style **receipt** an accountant can use, and its PDF;
+- the no-login **auditor disclosure link** that re-verifies a single payment;
+- multi-tenant treasury SaaS, HR/payroll (statutory deductions, payslips,
+  employee portal), batch disbursement, reporting;
+- the anchor integration and fiat off-ramp.
+
+"Private to the world, provable to your auditor": SPP delivers the first half
+far better than a pool we run alone; the second half is entirely this layer.
+
 ## Custody model (decided in #266)
 
 SPP derives a user's privacy keys (BN254 note key, X25519 encryption key, ASP
