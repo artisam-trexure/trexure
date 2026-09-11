@@ -5,6 +5,29 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## SPP framing carried into the SCF materials, judge Q&A and homepage — #277
+
+Follow-up to #271. The README/rails/pitch docs already said "composes with
+Stellar Private Payments"; the three documents judges and SCF reviewers
+actually read (#208 proposal, #215 intent form, #212 grand-finals Q&A) and the
+homepage still carried the older "we built our own pool / in build" framing.
+
+**What landed**
+
+- Comments on **#208**, **#215** and **#212** with quoted-current → drop-in
+  replacement text, every claim sourced to the README comparison table /
+  `docs/spp/README.md`, keeping the unaudited/testnet-only caveat. #212 also
+  gains three new Q&A pairs — *"Did you build your own privacy pool?"*,
+  *"SPP is unaudited — aren't you swapping one demo rail for another?"*,
+  *"What if SPP changes its API or is abandoned?"* — and a trap note ("we
+  composed; we did not replace"). The issue owners lift the text; the bodies
+  were not rewritten.
+- `homepage/index.html`: one sentence in the "Shielded by default" card naming
+  Stellar Private Payments (developer preview) with our reference pool as
+  fallback. Verified no horizontal scroll at 320px / 390px.
+
+---
+
 ## Stellar Private Payments rail — P5: positioning — "composes with SPP" — #271
 
 Last phase of epic #266. With P1 (#272) merged and the payout path (#273) and
