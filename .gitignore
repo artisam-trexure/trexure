@@ -35,3 +35,5 @@ zk/verifier/target/
 docs/demo/.batch-notes.json
 docs/demo/.claim-recipient.txt
 .superpowers/
+# Stellar Private Payments operator state (notes + keys!) — never commit
+.spp/

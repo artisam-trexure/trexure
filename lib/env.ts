@@ -80,6 +80,25 @@ const EnvSchema = z.object({
   // recorded in zk/pool-deploy.json; override per environment.
   POOL_CONTRACT_ID: z.string().min(1).default("CCEQ6AY2L6WGTRRMQF73FTRWVGOXSDTNY6AMVRJLZRPYSQKWKFNALKDH"),
 
+  // Stellar Private Payments rail (#266, spike #223). Master gate; defaults OFF.
+  // When on, the app shells out to the `spp` CLI (JSON mode) as a single
+  // platform operator identity whose Stellar secret derives the SPP privacy
+  // keys — server-side custody by design. Every path has a default so a
+  // deployment needs only the flag (+ the operator setup script) to opt in.
+  ENABLE_SPP_RAIL: boolFromString.default(false),
+  SPP_BIN: z.string().min(1).default("spp"),
+  SPP_DATA_DIR: z.string().min(1).default(".spp/data"),
+  SPP_STELLAR_CONFIG_DIR: z.string().min(1).default(".spp/stellar"),
+  // The release binary's built-in default is a GitHub-runner path, so the
+  // circuits dir MUST always be passed explicitly (learned in the #223 spike).
+  SPP_CIRCUITS_DIR: z.string().min(1).default("~/.local/share/stellar-private-payments/circuits"),
+  SPP_ACCOUNT_ALIAS: z.string().min(1).default("trexure-op"),
+  // Testnet native-XLM pool (policy `blocklist` only — no ASP approval needed).
+  SPP_POOL_CONTRACT_ID: z.string().min(1).default("CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L"),
+  // Event archive that bypasses the ~7-day RPC retention window; without one
+  // every spp command fails RPC_SYNC_GAP. Self-hosted variant is #270.
+  SPP_BOOTNODE_URL: z.string().url().default("https://bootnode.dev-nethermind.xyz"),
+
   // Treasury Float Yield (#161). Master gate for the yield feature — idle tenant
   // balance swept into a yield-bearing asset between funding and disbursement.
   // Defaults OFF; when off nothing sweeps and no yield surfaces (P1 foundation).

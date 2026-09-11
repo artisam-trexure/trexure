@@ -1,0 +1,37 @@
+{
+  "network": "testnet",
+  "rpc_url": "https://soroban-testnet.stellar.org/",
+  "account": "GA6N25U5KNP667K6B2HTZH3BQG6AKYNNYS3BWS4FHZ7IV2QWIBI3P6CQ",
+  "account_link": "https://stellar.expert/explorer/testnet/account/GA6N25U5KNP667K6B2HTZH3BQG6AKYNNYS3BWS4FHZ7IV2QWIBI3P6CQ",
+  "registered": true,
+  "pools": [
+    {
+      "pool_contract_id": "CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L",
+      "pool_link": "https://stellar.expert/explorer/testnet/contract/CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L",
+      "token_contract_id": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "token_link": "https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "asset": "XLM (native)",
+      "balance": "15 XLM"
+    },
+    {
+      "pool_contract_id": "CBMRWHTPWJ73LAAPMZQ3Z3CIPD2N5NIBVTPQBG7I7ZEMMHWUHQLFNUVS",
+      "pool_link": "https://stellar.expert/explorer/testnet/contract/CBMRWHTPWJ73LAAPMZQ3Z3CIPD2N5NIBVTPQBG7I7ZEMMHWUHQLFNUVS",
+      "token_contract_id": "CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ",
+      "token_link": "https://stellar.expert/explorer/testnet/contract/CCUUDM434BMZMYWYDITHFXHDMIVTGGD6T2I5UKNX5BSLXLW7HVR4MCGZ",
+      "asset": "EURC (classic)",
+      "balance": "0 EURC"
+    }
+  ],
+  "asp_membership": {
+    "contract_id": "CBND3Z65TUMIUEZJ733RF3BFQFLRRESLOWTE2JCXE7FICECCXOD6DJSR",
+    "link": "https://stellar.expert/explorer/testnet/contract/CBND3Z65TUMIUEZJ733RF3BFQFLRRESLOWTE2JCXE7FICECCXOD6DJSR"
+  },
+  "asp_non_membership": {
+    "contract_id": "CDSTXVEJMU3CYE667W5Q7HWKASFOR7ADXWPC5UG4ZP3KFMNUHJRREIO2",
+    "link": "https://stellar.expert/explorer/testnet/contract/CDSTXVEJMU3CYE667W5Q7HWKASFOR7ADXWPC5UG4ZP3KFMNUHJRREIO2"
+  },
+  "public_key_registry": {
+    "contract_id": "CBLPKFROCJVAD33GEYNIJJSTHTBGEXQSWIUMUJZ3BRB4AO5A7RY5Z7EA",
+    "link": "https://stellar.expert/explorer/testnet/contract/CBLPKFROCJVAD33GEYNIJJSTHTBGEXQSWIUMUJZ3BRB4AO5A7RY5Z7EA"
+  }
+}

@@ -5,6 +5,43 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Stellar Private Payments rail — P1 foundation — #267
+
+First phase of epic #266: adopt **Stellar Private Payments** (Nethermind's
+official privacy pool for Stellar — BN254 Groth16, testnet developer preview)
+as a confidential rail alongside our own depth-4 pool. The #223 spike proved it
+works headless from a server (deposit → private transfer → withdraw on
+testnet, ~15 s/op, ~0.016 XLM, anonymity set ~2,900 vs our 16) and that
+custody is a non-issue: SPP keys derive deterministically from the Stellar
+secret, so a platform operator identity holds them server-side.
+
+**What landed**
+
+- `lib/spp/cli.ts` — typed, server-only wrapper around `spp --json`: always
+  passes the isolated `--data-dir` / `--stellar-config-dir` / `--circuits-dir`
+  (the release binary's default circuits path is a GitHub-runner path), parses
+  the single JSON result on stdout, maps non-zero exit / no-JSON / timeout /
+  missing binary to `AppError(502)` with the operator alias scrubbed from the
+  detail. Helpers `sppOverview` / `sppNotes` / `sppKeys`; deposit/transfer/
+  withdraw arrive in P2. Fixtures captured from real v0.1.2 runs.
+- Env: `ENABLE_SPP_RAIL` (default off) + `SPP_*` paths/ids, all defaulted;
+  `.spp/` gitignored (it is the operator's wallet).
+- `scripts/spp-setup.sh` — idempotent operator bootstrap: pinned `spp`
+  install, `stellar keys add` from `STELLAR_SOURCE_SECRET` into an isolated
+  config dir, bootnode config (without one every command fails
+  `RPC_SYNC_GAP`), `spp onboard --accept --register`. First run ~27 s, second
+  run a 3.5 s no-op. Re-derived exactly the same operator keys as the spike.
+- `/api/health` gains `checks.spp`: `null` when the rail is off, `true` when
+  the operator is registered and the configured pool is reachable, `false`
+  otherwise (degraded, never fatal).
+- `docs/spp/README.md` — comparison table, custody model, runbook, gotchas,
+  licensing (server-side proving avoids the LGPLv3 distribution obligation).
+
+**Verified:** 12 unit tests (wrapper + health, `child_process` mocked); live
+`/api/health` with the flag on → `"spp": true` in 4.4 s against testnet.
+
+---
+
 ## Responsive regression check in CI: 320px / 390px, no horizontal scroll — #258
 
 Last child of the mobile-responsiveness epic #254 — locks in #255/#256/#257

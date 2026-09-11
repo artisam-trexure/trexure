@@ -1,0 +1,31 @@
+{
+  "account": "GA6N25U5KNP667K6B2HTZH3BQG6AKYNNYS3BWS4FHZ7IV2QWIBI3P6CQ",
+  "total": 2,
+  "unspent": 1,
+  "spent": 1,
+  "shown": 2,
+  "notes": [
+    {
+      "commitment": "0x06c31ec3e13939da222803ef174f49f97ddb7e3c9f70a3d123d078b907929010",
+      "pool_contract_id": "CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L",
+      "pool_link": "https://stellar.expert/explorer/testnet/contract/CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L",
+      "asset": "XLM",
+      "amount": "15 XLM",
+      "spent": false,
+      "leaf_index": 2937,
+      "created_at_ledger": 4618291,
+      "ledger_link": "https://stellar.expert/explorer/testnet/ledger/4618291"
+    },
+    {
+      "commitment": "0x0b93beadb4a700e80e9f5294fefaea066155eab950bee7b81c9d5b4c00d6e253",
+      "pool_contract_id": "CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L",
+      "pool_link": "https://stellar.expert/explorer/testnet/contract/CD2W5LURL6GXAJTZVADMRVZPXIZTTPJH5TBMMQ5G4A6XPCMUJ2OHXZ4L",
+      "asset": "XLM",
+      "amount": "25 XLM",
+      "spent": true,
+      "leaf_index": 2934,
+      "created_at_ledger": 4618285,
+      "ledger_link": "https://stellar.expert/explorer/testnet/ledger/4618285"
+    }
+  ]
+}
