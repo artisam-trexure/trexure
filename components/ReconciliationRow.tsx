@@ -48,7 +48,7 @@ export function ReconciliationRow({
   reconciling: boolean;
 }): JSX.Element {
   return (
-    <div className="relative flex items-stretch gap-6">
+    <div className="relative flex flex-col md:flex-row md:items-stretch gap-6">
       <LegCard
         icon="hub"
         title="On-Chain Leg"
@@ -59,7 +59,7 @@ export function ReconciliationRow({
       />
 
       {/* center drawing line + matching engine pill */}
-      <div className="flex flex-col items-center justify-center w-32 shrink-0">
+      <div className="flex flex-col items-center justify-center md:w-32 shrink-0">
         <div className="relative h-24 w-0.5 bg-outline-variant overflow-hidden">
           <div
             className="absolute top-0 left-0 w-full bg-primary trx-line-draw"

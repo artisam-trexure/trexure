@@ -29,8 +29,8 @@ export default async function AdminPage() {
   const verifiedCount = webhooks.filter((w) => w.verified).length;
 
   return (
-    <main className="p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
-      <div className="flex items-center justify-between">
+    <main className="p-margin-mobile md:p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-geist text-headline-lg text-on-surface">Admin Console</h1>
         <Link href="/admin/webhooks" className="bg-surface border border-primary/20 text-primary rounded-lg font-bold px-6 py-2.5 hover:bg-primary hover:text-on-primary active:scale-95 transition-all">
           Webhook Event Log
@@ -62,7 +62,7 @@ export default async function AdminPage() {
         <CreateUserForm tenants={tenants.map((t) => ({ id: t.id, name: t.name }))} csrfToken={csrfToken} />
       </section>
 
-      <div className="grid grid-cols-2 gap-gutter">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter">
         <section className={card}>
           <h2 className="font-geist text-headline-md text-on-surface mb-6">Worker &amp; Job Health</h2>
           <HealthPanel />

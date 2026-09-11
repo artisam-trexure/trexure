@@ -28,9 +28,9 @@ export default async function PaymentsPage({
 
   return (
     <div className="flex flex-col gap-stack-lg">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-geist text-headline-lg text-on-surface">Payments</h1>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <PaymentsFilters status={sp.status} corridor={sp.corridor} />
           <Link
             href="/payments/new"

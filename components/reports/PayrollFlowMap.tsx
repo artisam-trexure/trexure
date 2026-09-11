@@ -134,9 +134,9 @@ export function PayrollFlowMap({
 
   return (
     <section className="bg-surface border border-outline-variant rounded-xl">
-      <div className="px-5 py-3 border-b border-outline-variant flex items-center justify-between">
+      <div className="px-5 py-3 border-b border-outline-variant flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-geist text-body-lg text-on-surface">Disbursement flow</h3>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {DEST_ORDER.map((t) => (
             <span key={t} className="inline-flex items-center gap-1.5 text-label-mono text-on-surface-variant">
               <Dot type={t} /> {DEST_META[t].label}

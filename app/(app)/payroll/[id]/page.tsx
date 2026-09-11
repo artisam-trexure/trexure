@@ -58,7 +58,7 @@ export default async function PayrollRunPage({
   const payableNet = payable.reduce((t, l) => t.plus(l.netPhp), new Prisma.Decimal(0));
 
   return (
-    <main className="p-margin-desktop max-w-5xl mx-auto space-y-stack-lg">
+    <main className="max-w-5xl mx-auto space-y-stack-lg">
       <div>
         <Link
           href={"/payroll" as Route}

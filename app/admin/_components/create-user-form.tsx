@@ -38,7 +38,7 @@ export function CreateUserForm({ tenants, csrfToken }: { tenants: Array<{ id: st
 
   return (
     <form onSubmit={submit} className="space-y-4" autoComplete="off">
-      <div className="grid grid-cols-2 gap-gutter">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter">
         <div>
           <label htmlFor="username" className={labelCls}>Username</label>
           <input id="username" className={inputCls} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} autoComplete="off" />

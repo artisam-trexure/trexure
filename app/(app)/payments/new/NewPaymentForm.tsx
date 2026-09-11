@@ -38,7 +38,7 @@ export function NewPaymentForm({ anchors }: { anchors: { id: string; label: stri
       <Field id="recipientRef" label="Recipient Reference" error={fe.recipientRef}>
         <input id="recipientRef" name="recipientRef" required className={INPUT} placeholder="contractor_ph_0042" />
       </Field>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Field id="amount" label="Amount" error={fe.amount}>
           <input id="amount" name="amount" inputMode="decimal" required className={`${INPUT} font-mono`} placeholder="2500.00" />
         </Field>
@@ -49,7 +49,7 @@ export function NewPaymentForm({ anchors }: { anchors: { id: string; label: stri
           </select>
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Field id="targetCurrency" label="Target Currency" error={fe.targetCurrency}>
           <select id="targetCurrency" name="targetCurrency" defaultValue="PHP" className={INPUT}>
             <option value="PHP">PHP</option>

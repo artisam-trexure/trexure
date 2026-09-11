@@ -75,7 +75,7 @@ export default async function DisclosurePage({
       <DisclosureControls from={from} to={to} counterparty={counterparty} />
 
       <section className="flex flex-col gap-stack-md">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-geist text-headline-sm text-on-surface">Scope preview</h2>
           <span className="text-body-sm text-on-surface-variant">
             {rangeLabel(range)}

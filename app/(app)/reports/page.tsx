@@ -150,7 +150,7 @@ export default async function ReportsPage({
       )}
 
       <section className="flex flex-col gap-stack-md">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-geist text-headline-sm text-on-surface">
             Reconciliation Statement
           </h2>

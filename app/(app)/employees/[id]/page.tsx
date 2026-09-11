@@ -26,7 +26,7 @@ function itemAmount(i: PackageView["items"][number]): string {
 function PackageCard({ pkg, current }: { pkg: PackageView; current: boolean }): JSX.Element {
   return (
     <div className={`rounded-xl border p-5 ${current ? "border-primary/40 bg-primary/5" : "border-outline-variant bg-surface"}`}>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">
           Effective {pkg.effectiveFrom.slice(0, 10)}
         </span>

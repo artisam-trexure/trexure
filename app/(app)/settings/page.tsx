@@ -13,10 +13,10 @@ export default async function SettingsPage() {
   const view = await getSettingsView(user.tenantId);
 
   return (
-    <main className="p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
-      <div className="flex items-center justify-between">
+    <main className="max-w-4xl mx-auto space-y-stack-lg">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-geist text-headline-lg text-on-surface">Settings</h1>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
         {hasRole(user, FINANCE_ROLES) && (
           <Link
             href="/settings/activity"

@@ -66,7 +66,7 @@ export default async function FxPage({
       <FxControls from={from} to={to} />
 
       <section className="flex flex-col gap-stack-md">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-geist text-headline-sm text-on-surface">Summary</h2>
           <span className="text-body-sm text-on-surface-variant">{rangeLabel(range)}</span>
         </div>

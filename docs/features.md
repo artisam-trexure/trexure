@@ -5,6 +5,50 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## Responsive pass on content: padding, forms, KPI rows and panels — #257
+
+Third child of the mobile-responsiveness epic #254 (the app shell's drawer
+navigation was already correct and is untouched). Two signals said the content
+layer was desktop-first: `AppShell` applied `p-margin-desktop` (32px)
+unconditionally — a 320px phone got 64px of gutter — and several pages *also*
+set `p-margin-desktop` on their own `<main>`, doubling it. Only ~30 responsive
+breakpoints existed across ~20 routes, so headers, filter rows and two-column
+form grids simply overflowed.
+
+**What landed**
+
+- **Padding set once, on the shell:** `p-margin-mobile md:p-margin-desktop`
+  (16px → 32px) on the `AppShell` content wrapper; the per-page
+  `p-margin-desktop` on settings / api-keys / team / activity / payroll pages
+  removed (they were double-padding). `/admin/*` has no shell, so it carries the
+  same responsive pair itself. A ≥16px side gutter now holds at every width.
+- **Forms stack on phones:** `payments/new` and admin create-user two-column
+  grids → `grid-cols-1 sm:grid-cols-2`; API-key create row → column on `xs`.
+- **Headers and control rows wrap** instead of pushing past the edge: page
+  title/action headers on 12 routes (`flex-wrap … gap-3`), payments filters,
+  settings links, disclosure-pack downloads, payroll flow-map legend, employees
+  onboarding CTA.
+- **Panels reflow:** `ReconciliationRow` (on-chain leg · matcher · fiat leg)
+  stacks vertically under `md:`; `KpiStat` tiles `p-6 md:p-8`.
+- **Touch targets:** a `@media (pointer: coarse)` rule in `globals.css` gives
+  inputs, selects, textareas and form buttons/links a 44px minimum height on
+  touch devices; inline icon buttons and table links are deliberately excluded.
+
+**Verified** in headless Chromium at **320px and 390px** across 41 routes —
+every authenticated tenant route (dashboard, payments list/new/detail
+pending+settled, receipt, employees list/new/detail, payroll list/new/run,
+all six report pages, settings ×4, pool ×4, yield, admin ×2), the receiver
+`/claim` flow (logged in as the seeded freelancer), and the public
+`/login`, `/signup`, `/claim/login`, `/portal/login`, `/verify/[token]`,
+`/invite/[token]` pages: `document.scrollWidth == clientWidth` and **zero
+visible elements extend past the viewport's right edge** (elements inside a
+`TableScroll` excluded) on all 82 page × width combinations. Before the pass
+the same sweep flagged 7 routes (payments filters, pending payment
+lifecycle, employees header, payroll report legend, disclosure downloads,
+settings links, API-key create).
+
+---
+
 ## Long identifiers no longer break mobile layout: shared `<Hash>` — #256
 
 Second child of the mobile-responsiveness epic #254. The app renders a lot of

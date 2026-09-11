@@ -18,7 +18,7 @@ export function PaymentsFilters({ status, corridor }: { status?: string; corrido
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <select
         aria-label="Filter by status"
         defaultValue={status ?? ""}

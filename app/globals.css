@@ -163,3 +163,17 @@
   border-radius: 9999px;
 }
 .trx-scroll:hover::-webkit-scrollbar-thumb { background: var(--color-primary); }
+
+/* Touch targets: on coarse pointers (phones/tablets) form controls and form
+   buttons are at least 44px tall. Inline icon buttons and table links are
+   deliberately excluded — they are secondary affordances, not the primary
+   action a thumb needs to hit. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea,
+  form button,
+  form a[href] {
+    min-height: 44px;
+  }
+}

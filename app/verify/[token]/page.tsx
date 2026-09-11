@@ -60,7 +60,7 @@ export default async function VerifyPage({
         </header>
 
         <section className="bg-surface border border-outline-variant rounded-xl p-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-geist text-headline-sm text-on-surface">Payment</h2>
             <span
               className={`rounded-full px-2.5 py-1 text-label-mono font-bold ${

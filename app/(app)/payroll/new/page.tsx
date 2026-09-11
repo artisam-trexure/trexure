@@ -20,7 +20,7 @@ export default async function NewPayrollRunPage(): Promise<JSX.Element> {
   const csrfToken = (await cookies()).get(CSRF_COOKIE_NAME)?.value ?? "";
 
   return (
-    <main className="p-margin-desktop max-w-3xl mx-auto space-y-stack-lg">
+    <main className="max-w-3xl mx-auto space-y-stack-lg">
       <div>
         <Link
           href={"/payroll" as Route}

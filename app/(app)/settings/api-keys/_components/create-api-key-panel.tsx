@@ -41,7 +41,7 @@ export function CreateApiKeyPanel({ csrfToken }: { csrfToken: string }) {
       <h2 className="font-geist text-headline-md text-on-surface mb-1">Create API Key</h2>
       <p className="text-body-sm text-on-surface-variant mb-6">Bearer keys for programmatic access. The secret is shown only once.</p>
 
-      <div className="flex gap-3">
+      <div className="flex flex-col sm:flex-row gap-3">
         <input className={inputCls} placeholder="Key name (e.g. CI pipeline)" value={name} onChange={(e) => setName(e.target.value)} />
         <button className={primaryBtn} disabled={busy || name.trim().length === 0} onClick={create}>
           {busy ? "Creating…" : "Create Key"}

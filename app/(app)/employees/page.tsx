@@ -31,7 +31,7 @@ export default async function EmployeesPage(): Promise<JSX.Element> {
 
   return (
     <div className="flex flex-col gap-stack-lg">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-geist text-headline-lg text-on-surface">Employees</h1>
           <p className="mt-1 text-body-md text-on-surface-variant max-w-prose">

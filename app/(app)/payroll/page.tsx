@@ -30,7 +30,7 @@ export default async function PayrollRunsPage(): Promise<JSX.Element> {
   const runs = await listRuns(user.tenantId);
 
   return (
-    <main className="p-margin-desktop max-w-5xl mx-auto space-y-stack-lg">
+    <main className="max-w-5xl mx-auto space-y-stack-lg">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-geist text-headline-lg text-on-surface">Payroll</h1>

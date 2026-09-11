@@ -80,7 +80,7 @@ export function DisclosureControls({
         Apply
       </button>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap items-center gap-2">
         <a
           href={dl("pdf")}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-body-sm font-bold text-on-primary hover:opacity-90"

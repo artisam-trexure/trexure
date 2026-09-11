@@ -95,7 +95,7 @@ export function AppShell({
           <Logo />
         </header>
         <main className="flex-1 overflow-y-auto trx-scroll">
-          <div className="mx-auto w-full max-w-[1280px] p-margin-desktop">{children}</div>
+          <div className="mx-auto w-full max-w-[1280px] p-margin-mobile md:p-margin-desktop">{children}</div>
         </main>
       </div>
     </div>

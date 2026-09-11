@@ -19,7 +19,7 @@ export function KpiStat({
   emphasis?: "primary" | "accent" | "neutral";
 }): JSX.Element {
   return (
-    <div className="bg-surface border border-outline-variant rounded-xl p-8 shadow-xl shadow-black/5">
+    <div className="bg-surface border border-outline-variant rounded-xl p-6 md:p-8 shadow-xl shadow-black/5">
       <div className="flex items-center justify-between">
         <p className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{label}</p>
         <Icon name={icon} className="text-[20px] text-on-surface-variant/50" />

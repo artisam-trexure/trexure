@@ -23,7 +23,7 @@ export default async function DashboardPage(): Promise<JSX.Element> {
 
   return (
     <div className="flex flex-col gap-stack-lg">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-geist text-headline-lg text-on-surface">Treasury Overview</h1>
           <p className="mt-1 text-body-md text-on-surface-variant">Settled volume, in-flight payouts, and recent activity.</p>

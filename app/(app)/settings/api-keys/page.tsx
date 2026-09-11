@@ -33,7 +33,7 @@ export default async function ApiKeysPage() {
   const csrfToken = (await cookies()).get(CSRF_COOKIE_NAME)?.value ?? "";
 
   return (
-    <main className="p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
+    <main className="max-w-4xl mx-auto space-y-stack-lg">
       <h1 className="font-geist text-headline-lg text-on-surface">API Keys</h1>
 
       <CreateApiKeyPanel csrfToken={csrfToken} />

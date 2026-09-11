@@ -17,8 +17,8 @@ export default async function AdminWebhooksPage() {
   const events = await listWebhookEvents(200);
 
   return (
-    <main className="p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
-      <div className="flex items-center justify-between">
+    <main className="p-margin-mobile md:p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-geist text-headline-lg text-on-surface">Webhook Events</h1>
         <Link href="/admin" className="text-on-surface-variant hover:text-primary text-body-sm">← Back to Admin</Link>
       </div>

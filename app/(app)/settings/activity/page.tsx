@@ -23,7 +23,7 @@ export default async function ActivityPage(): Promise<JSX.Element> {
   ]);
 
   return (
-    <main className="p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
+    <main className="max-w-4xl mx-auto space-y-stack-lg">
       <div>
         <h1 className="font-geist text-headline-lg text-on-surface">Activity</h1>
         <p className="mt-2 text-body-sm text-on-surface-variant">

@@ -26,7 +26,7 @@ export default async function TeamPage(): Promise<JSX.Element> {
   const activeAdmins = members.filter((m) => m.role === "ADMIN" && !m.deactivatedAt).length;
 
   return (
-    <main className="p-margin-desktop max-w-4xl mx-auto space-y-stack-lg">
+    <main className="max-w-4xl mx-auto space-y-stack-lg">
       <h1 className="font-geist text-headline-lg text-on-surface">Team</h1>
 
       <InviteMemberPanel csrfToken={csrfToken} />
