@@ -8,6 +8,8 @@ import { env } from "../env";
 export const QUEUE = {
   WATCH_ONCHAIN: "watch-onchain",
   RECONCILE: "reconcile",
+  /** #279: periodic pass over SPP payouts locked as "outcome unknown". */
+  SPP_RECONCILE_UNKNOWN: "spp-reconcile-unknown",
 } as const;
 
 /**
@@ -34,3 +36,14 @@ export const reconcileQueue: Queue<{ paymentId: string }> = new Queue<{ paymentI
   QUEUE.RECONCILE,
   { connection: redisConnection, defaultJobOptions },
 );
+
+export const sppReconcileQueue: Queue<Record<string, never>> = new Queue<Record<string, never>>(
+  QUEUE.SPP_RECONCILE_UNKNOWN,
+  { connection: redisConnection, defaultJobOptions: { ...defaultJobOptions, attempts: 1 } },
+);
+
+/** Every 5 minutes (BullMQ repeatable; idempotent — re-adding the same key is a no-op). */
+export const SPP_RECONCILE_EVERY_MS = 5 * 60 * 1000;
+export async function scheduleSppReconcile(): Promise<void> {
+  await sppReconcileQueue.add("pass", {}, { repeat: { every: SPP_RECONCILE_EVERY_MS }, jobId: "spp-reconcile-unknown" });
+}

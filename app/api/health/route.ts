@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { redisConnection } from "@/lib/queue";
 import { readHeartbeat } from "@/lib/worker/heartbeat";
-import { sppHealth } from "@/lib/spp/health";
+import { sppHealth, sppPendingReconciliation } from "@/lib/spp/health";
 
 export const dynamic = "force-dynamic";
 
@@ -20,11 +20,16 @@ export async function GET() {
   } catch { /* false */ }
 
   // SPP rail (#267): null when the flag is off; degraded (never fatal) when on and unreachable.
-  const spp = await sppHealth();
+  const [spp, sppPending] = await Promise.all([sppHealth(), sppPendingReconciliation()]);
 
-  const healthy = checks.db && checks.redis && checks.worker;
+  const healthy = checks.db && checks.redis && checks.worker && !sppPending?.stale;
   return NextResponse.json(
-    { status: healthy ? "ok" : "degraded", checks: { ...checks, spp }, worker: { lastBeatMs } },
+    {
+      status: healthy ? "ok" : "degraded",
+      checks: { ...checks, spp },
+      worker: { lastBeatMs },
+      ...(sppPending ? { spp: { pendingReconciliation: sppPending.count, stale: sppPending.stale } } : {}),
+    },
     { status: healthy ? 200 : 503, headers: { "cache-control": "no-store" } },
   );
 }

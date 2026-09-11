@@ -61,6 +61,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await prisma.payment.deleteMany({ where: { tenantId: TENANT } });
+  await prisma.receiver.deleteMany({ where: { id: "rcv_rail_279" } });
   await prisma.tenant.deleteMany({ where: { id: TENANT } });
   await prisma.$disconnect();
 });
@@ -209,6 +210,15 @@ describe("createRailWithdraw", () => {
     expect(row.poolNullifierHash).not.toBeNull(); // locked pending reconciliation
     await expect(createRailWithdraw({ payment, note: dep.note, recipient: "G1" })).rejects.toMatchObject({ status: 409 });
     expect(h.sppWithdraw).toHaveBeenCalledTimes(1);
+  });
+
+  it("persists the claiming receiverId at lock time so a reconciled settle matches the happy path (#279)", async () => {
+    const dep = await createRailDeposit({ amount: "2.5" });
+    const payment = await paymentFor(dep.note, "SPP");
+    await prisma.receiver.upsert({ where: { id: "rcv_rail_279" }, update: {}, create: { id: "rcv_rail_279", email: "rcv279@example.test", passwordHash: "x" } });
+    h.sppWithdraw.mockRejectedValueOnce(new SppOutcomeUnknownError("timed out", null));
+    await expect(createRailWithdraw({ payment, note: dep.note, recipient: "G1", receiverId: "rcv_rail_279" })).rejects.toMatchObject({ status: 502 });
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).receiverId).toBe("rcv_rail_279");
   });
 
   it("refuses an SPP payment when the rail is switched off (409), leaving the claim unspent", async () => {

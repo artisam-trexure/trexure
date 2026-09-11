@@ -139,6 +139,26 @@ rail-aware service functions in `lib/pool/service.ts`:
   claim gets 409 either way. Reading the ledger back from RPC is best-effort
   (a `0` ledger on a leg is logged, never a reason to fail a confirmed payout).
 
+  **Reconciliation of locked payouts (#279).** A locked row carries
+  `sppPayoutState = PENDING_RECONCILIATION`, the submitted tx hash when the
+  CLI got that far, and a lock timestamp. The worker's `spp-reconcile-unknown`
+  job (every 5 min) decides rows *with* a hash from chain state: `SUCCESS` →
+  settled exactly like the happy path (ONCHAIN leg, `SETTLED`, receipt, audit
+  `spp.payout.reconciled.settled`); `FAILED`, or **never seen by Horizon** after
+  a 30-minute grace → the claim is **released**. Soroban RPC only retains
+  transactions for hours and answers `NOT_FOUND` for anything older — exactly
+  what a row locked during a worker outage looks like — so an RPC `NOT_FOUND`
+  is always confirmed against Horizon (full history); if neither source can
+  answer the row is `UNKNOWN` and is never touched (nullifier/mode cleared, audit
+  `spp.payout.reconciled.released`) so the receiver can claim again. Rows
+  *without* a hash (killed before submission) and bank-path rows (the off-ramp
+  steps after the withdraw never ran) are left for a human: `/admin` lists
+  them with **Mark settled** (the hash is verified on-chain first) and
+  **Release claim** (retype the payment id + a reason). `/api/health` reports
+  `spp.pendingReconciliation` and turns degraded when a row is older than an
+  hour. Live E2E: `scripts/spp-reconcile-e2e.mts` (forces a post-submission
+  timeout with `SPP_E2E_TIMEOUT_MS`).
+
 **Transfer vs. withdraw (P3, #269).** At claim time the recipient's `G…`
 address is looked up in SPP's **public-key registry** (a persistent
 `Registration(Address)` entry, read straight from RPC — no CLI, ~100 ms):

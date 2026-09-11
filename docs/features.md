@@ -5,6 +5,45 @@ A running, append-only log of shipped features. One entry per merged change
 
 ---
 
+## SPP payouts locked as "outcome unknown": worker reconciliation + admin actions — #279
+
+#273 deliberately keeps a claim **locked** when an SPP payout's outcome cannot
+be determined (CLI timeout mid-confirmation, or a non-zero exit after it
+logged a submitted tx) — the only way to prevent a double payout. Until now
+the only way out was a human reading logs and editing the database.
+
+**What landed**
+
+- Schema: `Payment.sppPayoutState` (`PENDING_RECONCILIATION`),
+  `sppPayoutTxHash`, `sppPayoutLockedAt`; set at lock time by
+  `createRailWithdraw` (migration `add_spp_payout_reconciliation`).
+- `lib/spp/reconcile.ts`: `reconcileUnknownPayouts()` — rows with a hash are
+  decided from chain state (`SUCCESS` → settle: ONCHAIN leg + `SETTLED` +
+  receipt; `FAILED` or not found after a 30-min grace → release the claim);
+  rows without a hash or on the bank path are left for a human; an RPC error
+  never releases. `settleLockedPayout` / `releaseLockedPayout` are shared with
+  the admin path and audit `spp.payout.reconciled.{settled,released}` with the
+  actor.
+- Worker: repeatable BullMQ job `spp-reconcile-unknown` every 5 min (no-op
+  when the rail is off).
+- Admin: `/admin` › "SPP payouts needing reconciliation" table with **Mark
+  settled** (`POST /api/admin/spp-payouts/[id]` verifies the tx is `SUCCESS`
+  on-chain first) and **Release claim** (dual-control-lite: retype the payment
+  id + a reason). Platform-admin + CSRF; bank-path rows offer release only.
+- Health: `spp.pendingReconciliation` count; degraded when a row is > 1 h old.
+- `sppWithdraw`/`sppTransfer` accept `timeoutMs`; `createRailWithdraw` threads
+  `sppTimeoutMs` (used by the E2E to force the lock).
+- Tests: 8 DB-backed library cases + 4 route cases.
+
+**Verified LIVE on testnet** (`scripts/spp-reconcile-e2e.mts`): an 11 s ceiling
+killed the CLI *before* submission → locked with no hash → worker left it →
+admin **release** re-opened the claim (recipient balance unchanged). A 13.5 s /
+14 s ceiling killed it *after* `transaction_submitted` → locked with the hash →
+pass 1 `NOT_FOUND` inside grace (left) → pass 2 `SUCCESS` → **settled
+automatically**: recipient +1 XLM, ONCHAIN leg, receipt. Twice.
+
+---
+
 ## SPP framing carried into the SCF materials, judge Q&A and homepage — #277
 
 Follow-up to #271. The README/rails/pitch docs already said "composes with

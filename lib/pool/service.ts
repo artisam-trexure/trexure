@@ -219,6 +219,10 @@ export async function createRailWithdraw(input: {
   recipient: string;
   /** Bank/custody path: the recipient must receive PUBLIC XLM (#269). */
   forcePublic?: boolean;
+  /** Ceiling for the SPP CLI call; used by the reconciliation E2E to force an outcome-unknown lock (#279). */
+  sppTimeoutMs?: number;
+  /** The claiming receiver, persisted at lock time so a reconciled settle matches the happy path (#279). */
+  receiverId?: string | null;
 }): Promise<PoolWithdrawResult & { mode?: SppPayoutMode }> {
   if (input.payment.rail !== "SPP") return createPoolWithdraw({ note: input.note, recipient: input.recipient });
   if (!env.ENABLE_SPP_RAIL) {
@@ -236,19 +240,24 @@ export async function createRailWithdraw(input: {
 
   const marked = await prisma.payment.updateMany({
     where: { id: input.payment.id, poolNullifierHash: null, status: { not: "SETTLED" } },
-    data: { poolNullifierHash: nullifierHash, sppPayoutMode: mode },
+    data: { poolNullifierHash: nullifierHash, sppPayoutMode: mode, ...(input.receiverId ? { receiverId: input.receiverId } : {}) },
   });
   if (marked.count !== 1) throw new AppError(409, "Already claimed", "This note has already been claimed.");
 
   try {
-    const args = { amountXlm: stroopsToXlm(note.amount), recipient: input.recipient };
+    const args = { amountXlm: stroopsToXlm(note.amount), recipient: input.recipient, timeoutMs: input.sppTimeoutMs };
     const res = mode === "transfer" ? await sppTransfer(args) : await sppWithdraw(args);
     return { ...res, mode };
   } catch (err) {
     if (err instanceof SppOutcomeUnknownError) {
       // The CLI may have paid (timeout mid-confirmation, or a failure after it
       // logged a submitted tx). The claim STAYS marked — re-opening it would
-      // allow a double payout. An operator reconciles from the log.
+      // allow a double payout. Flag the row so the reconcile worker / an
+      // operator can settle or release it from chain state (#279).
+      await prisma.payment.updateMany({
+        where: { id: input.payment.id, poolNullifierHash: nullifierHash },
+        data: { sppPayoutState: "PENDING_RECONCILIATION", sppPayoutTxHash: err.txHash, sppPayoutLockedAt: new Date() },
+      });
       logger.error({ paymentId: input.payment.id, txHash: err.txHash, detail: err.detail }, "spp.withdraw.outcome_unknown");
       throw new AppError(
         502,

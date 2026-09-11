@@ -151,11 +151,11 @@ export function pickDepositNote(created: SppNote[], ledger: number): SppNote | u
 }
 
 /** Pay `amountXlm` from the operator's pool notes to the public `recipient` (G…). */
-export async function sppWithdraw(args: { amountXlm: string; recipient: string }): Promise<SppWithdrawResult> {
+export async function sppWithdraw(args: { amountXlm: string; recipient: string; timeoutMs?: number }): Promise<SppWithdrawResult> {
   return withOperatorLock(async () => {
     const result = await runSpp<TxResult>(
       ["withdraw", env.SPP_POOL_CONTRACT_ID, args.amountXlm, "--to", args.recipient],
-      { account: env.SPP_ACCOUNT_ALIAS },
+      { account: env.SPP_ACCOUNT_ALIAS, timeoutMs: args.timeoutMs },
     );
     const txHash = txHashOf(result, "withdraw");
     const ledger = await ledgerOf(txHash);
@@ -192,11 +192,11 @@ export async function sppIsRegistered(address: string): Promise<boolean> {
 }
 
 /** Private transfer of `amountXlm` from the operator's pool notes to the recipient's SPP keys (looked up by G… address). */
-export async function sppTransfer(args: { amountXlm: string; recipient: string }): Promise<SppTransferResult> {
+export async function sppTransfer(args: { amountXlm: string; recipient: string; timeoutMs?: number }): Promise<SppTransferResult> {
   return withOperatorLock(async () => {
     const result = await runSpp<TxResult>(
       ["transfer", env.SPP_POOL_CONTRACT_ID, args.amountXlm, "--to", args.recipient],
-      { account: env.SPP_ACCOUNT_ALIAS },
+      { account: env.SPP_ACCOUNT_ALIAS, timeoutMs: args.timeoutMs },
     );
     const txHash = txHashOf(result, "transfer");
     const ledger = await ledgerOf(txHash);

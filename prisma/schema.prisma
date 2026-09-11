@@ -256,6 +256,13 @@ model Payment {
   // for a recipient registered in SPP's public-key registry; nothing public)
   // or "withdraw" (public XLM to their G… address).
   sppPayoutMode     String?
+  // #279: an SPP payout whose outcome could not be determined (timeout mid-
+  // confirmation, or a CLI failure after it logged a submitted tx). The claim
+  // stays locked; the worker settles or releases it from chain state, or an
+  // operator does from /admin. `sppPayoutTxHash` = the submitted tx when known.
+  sppPayoutState    String? // "PENDING_RECONCILIATION" | null
+  sppPayoutTxHash   String?
+  sppPayoutLockedAt DateTime?
   receiverId        String?
   receiver          Receiver?       @relation(fields: [receiverId], references: [id])
   // Claimable note re-shown to the payer, encrypted under the tenant view key

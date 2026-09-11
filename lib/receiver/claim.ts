@@ -102,7 +102,7 @@ async function claimToWallet(auth: ClaimAuth, noteString: string, address: strin
 
   // Real ZK withdraw. If the note was already spent on-chain (e.g. via the
   // standalone rail), the contract rejects it here even if the pre-check raced.
-  const withdraw = await createRailWithdraw({ payment, note: noteString, recipient: address });
+  const withdraw = await createRailWithdraw({ payment, note: noteString, recipient: address, receiverId: auth.receiverId });
 
   await prisma.$transaction([
     prisma.paymentLeg.upsert({

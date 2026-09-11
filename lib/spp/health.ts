@@ -3,6 +3,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/log";
 import { sppOverview } from "./cli";
+import { countLockedPayouts } from "./reconcile";
 
 /**
  * SPP readiness for /api/health (#267): `null` when the rail is off (not a
@@ -58,4 +59,24 @@ export async function sppHealth(opts: { timeoutMs?: number; now?: () => number }
       });
   }
   return inFlight;
+}
+
+/** #279: payouts locked as "outcome unknown" (null when the rail is off). Degraded when any is older than an hour. */
+export async function sppPendingReconciliation(): Promise<{ count: number; stale: boolean } | null> {
+  if (!env.ENABLE_SPP_RAIL) return null;
+  try {
+    const count = await countLockedPayouts();
+    if (count === 0) return { count, stale: false };
+    const { prisma } = await import("@/lib/db");
+    const oldest = await prisma.payment.findFirst({
+      where: { sppPayoutState: "PENDING_RECONCILIATION" },
+      orderBy: { sppPayoutLockedAt: "asc" },
+      select: { sppPayoutLockedAt: true },
+    });
+    const stale = !!oldest?.sppPayoutLockedAt && Date.now() - oldest.sppPayoutLockedAt.getTime() > 60 * 60 * 1000;
+    return { count, stale };
+  } catch (err) {
+    logger.warn({ err: err instanceof Error ? err.message : String(err) }, "spp.pending_reconciliation.failed");
+    return null;
+  }
 }

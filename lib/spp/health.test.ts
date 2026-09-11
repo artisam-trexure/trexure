@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   envMock: { ENABLE_SPP_RAIL: true, SPP_POOL_CONTRACT_ID: "CPOOL" },
 }));
 vi.mock("@/lib/spp/cli", () => ({ sppOverview: h.sppOverview }));
+vi.mock("@/lib/spp/reconcile", () => ({ countLockedPayouts: vi.fn().mockResolvedValue(0) }));
 vi.mock("@/lib/env", () => ({ env: h.envMock }));
 vi.mock("@/lib/log", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 

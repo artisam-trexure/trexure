@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { Worker } from "bullmq";
-import { redisConnection, QUEUE } from "../lib/queue";
+import { redisConnection, QUEUE, scheduleSppReconcile } from "../lib/queue";
 import { logger } from "../lib/log";
 import {
   processWatchOnchain,
@@ -8,6 +8,7 @@ import {
   MAX_WATCH_ATTEMPTS,
 } from "./jobs/watch-onchain";
 import { processReconcile } from "./jobs/reconcile";
+import { processSppReconcile } from "./jobs/spp-reconcile";
 import { writeHeartbeat, HEARTBEAT_INTERVAL_MS } from "../lib/worker/heartbeat";
 
 async function main(): Promise<void> {
@@ -23,8 +24,13 @@ async function main(): Promise<void> {
   const reconcileWorker = new Worker(QUEUE.RECONCILE, processReconcile, {
     connection: redisConnection,
   });
+  // #279: periodic pass over SPP payouts locked as "outcome unknown".
+  const sppReconcileWorker = new Worker(QUEUE.SPP_RECONCILE_UNKNOWN, processSppReconcile, {
+    connection: redisConnection,
+  });
+  await scheduleSppReconcile();
 
-  for (const w of [watchWorker, reconcileWorker]) {
+  for (const w of [watchWorker, reconcileWorker, sppReconcileWorker]) {
     w.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "job failed"));
   }
   logger.info({ maxWatchAttempts: MAX_WATCH_ATTEMPTS }, "worker started");
@@ -35,7 +41,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info({ signal }, "worker shutting down");
     clearInterval(heartbeat);
-    await Promise.allSettled([watchWorker.close(), reconcileWorker.close()]);
+    await Promise.allSettled([watchWorker.close(), reconcileWorker.close(), sppReconcileWorker.close()]);
     await redisConnection.quit();
     process.exit(0);
   };

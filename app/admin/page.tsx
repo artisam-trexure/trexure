@@ -5,6 +5,9 @@ import { requireSession } from "../../lib/auth/session";
 import { CSRF_COOKIE_NAME } from "../../lib/auth/csrf";
 import { listTenantsWithCounts, listWebhookEvents, recentAuditLogs } from "../../lib/admin/queries";
 import { CreateUserForm } from "./_components/create-user-form";
+import { SppPayoutsPanel } from "./_components/spp-payouts-panel";
+import { listLockedPayouts } from "@/lib/spp/reconcile";
+import { env } from "@/lib/env";
 import { HealthPanel } from "./_components/health-panel";
 import { TableScroll } from "@/components/ui/TableScroll";
 
@@ -19,10 +22,12 @@ export default async function AdminPage() {
   // 403 so the console's existence isn't disclosed to tenant admins.
   const user = await requireSession();
   if (!user.isPlatformAdmin) notFound();
-  const [tenants, webhooks, audits] = await Promise.all([
+  const [tenants, webhooks, audits, lockedPayouts] = await Promise.all([
     listTenantsWithCounts(),
     listWebhookEvents(10),
     recentAuditLogs(20),
+    // #279: SPP payouts the worker could not decide; empty when the rail is off.
+    env.ENABLE_SPP_RAIL ? listLockedPayouts() : Promise.resolve([]),
   ]);
   const csrfToken = (await cookies()).get(CSRF_COOKIE_NAME)?.value ?? "";
 
@@ -86,6 +91,22 @@ export default async function AdminPage() {
           </ul>
         </section>
       </div>
+
+      {env.ENABLE_SPP_RAIL && (
+        <section className={card}>
+          <h2 className="font-geist text-headline-md text-on-surface mb-1">SPP payouts needing reconciliation</h2>
+          <p className="text-body-sm text-on-surface-variant mb-6">
+            Claims locked because the payout outcome could not be determined. The worker settles or releases what it
+            can decide from chain state every 5 minutes; what remains here needs a human. <em>Mark settled</em> verifies
+            the tx on-chain first; <em>Release claim</em> lets the receiver claim again — only do that once you are sure
+            no money moved.
+          </p>
+          <SppPayoutsPanel
+            csrfToken={csrfToken}
+            rows={lockedPayouts.map((r) => ({ ...r, sppPayoutLockedAt: r.sppPayoutLockedAt?.toISOString() ?? null }))}
+          />
+        </section>
+      )}
 
       <section className={card}>
         <h2 className="font-geist text-headline-md text-on-surface mb-1">Audit Log</h2>
