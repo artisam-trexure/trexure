@@ -9,6 +9,7 @@ import { recordAudit } from "@/lib/audit/log";
 import { problemFromError } from "@/lib/http/respond";
 import { createInvitationSchema } from "@/lib/validation/team";
 import { createInvitation, INVITE_RATE_LIMIT, inviteRateLimitKey } from "@/lib/team/invitation";
+import { track } from "@/lib/analytics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ export async function POST(req: Request): Promise<Response> {
     });
 
     // The token is NOT returned — it exists only in the email.
+    track("teammate_invited", { tenantId: user.tenantId, userId: user.id });
     return NextResponse.json(
       {
         id: invite.id,

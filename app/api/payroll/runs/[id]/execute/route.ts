@@ -10,6 +10,7 @@ import { recordAudit } from "@/lib/audit/log";
 import { env } from "@/lib/env";
 import { problem } from "@/lib/http/problem";
 import { problemFromError } from "@/lib/http/respond";
+import { track } from "@/lib/analytics";
 
 export const runtime = "nodejs"; // pool payout (Stellar/ZK)
 export const dynamic = "force-dynamic";
@@ -45,6 +46,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
     });
 
+    track("payroll_run_executed", { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json({ run, paid, failed });
   } catch (e) {
     return problemFromError(e);

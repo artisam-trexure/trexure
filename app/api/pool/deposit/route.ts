@@ -7,6 +7,7 @@ import { createPoolDeposit } from "@/lib/pool/service";
 import { poolDepositSchema } from "@/lib/validation/pool";
 import { problem, AppError } from "@/lib/http/problem";
 import { env } from "@/lib/env";
+import { track } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic"; // never cache authenticated/tenant data
 
@@ -33,6 +34,7 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     const result = await createPoolDeposit(parsed.data);
+    track("treasury_deposited", { tenantId: session.tenantId, userId: session.id }, { rail: "pool" });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

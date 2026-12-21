@@ -14,6 +14,7 @@ import { markNotificationsClaimedForPayment } from "@/lib/receiver/notifications
 import { logger } from "@/lib/log";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ClaimInput, ClaimBankPayout } from "@/lib/validation/pool";
+import { track } from "../analytics";
 
 /**
  * Receiver claim dispatch (P3–P5). Validates + routes:
@@ -46,13 +47,17 @@ const hex32 = (x: bigint): string => "0x" + x.toString(16).padStart(64, "0");
  *   claim is then BOUND to that payment: a link holder who somehow obtains a
  *   different note still cannot spend it here.
  */
+/** A dispatcher's result plus the owning tenant (kept server-side). */
+type Dispatched = ClaimResult & { tenantId: string };
+
 export type ClaimAuth = { receiverId: string | null; paymentId?: string };
 
 export async function submitClaim(auth: ClaimAuth, input: ClaimInput): Promise<ClaimResult> {
   // Belt-and-suspenders: the schema already validated round-trip parseability.
   parseNote(input.note);
 
-  const result =
+  // `tenantId` stays server-side (analytics only); it is not part of ClaimResult.
+  const { tenantId, ...result } =
     input.payout.method === "wallet"
       ? await claimToWallet(auth, input.note, input.payout.address)
       : await claimToBank(auth, input.note, input.payout);
@@ -64,6 +69,7 @@ export async function submitClaim(auth: ClaimAuth, input: ClaimInput): Promise<C
     await markNotificationsClaimedForPayment(result.paymentId).catch((err: unknown) =>
       logger.warn({ err, paymentId: result.paymentId }, "failed to clear claim notifications"),
     );
+    track("claim_completed", { tenantId }, { method: result.method });
   }
   return result;
 }
@@ -97,7 +103,7 @@ async function resolveClaimablePayment(auth: ClaimAuth, noteString: string) {
   return { note, payment };
 }
 
-async function claimToWallet(auth: ClaimAuth, noteString: string, address: string): Promise<ClaimResult> {
+async function claimToWallet(auth: ClaimAuth, noteString: string, address: string): Promise<Dispatched> {
   const { note, payment } = await resolveClaimablePayment(auth, noteString);
 
   // Real ZK withdraw. If the note was already spent on-chain (e.g. via the
@@ -131,6 +137,7 @@ async function claimToWallet(auth: ClaimAuth, noteString: string, address: strin
     txHash: withdraw.txHash,
     explorerUrl: withdraw.explorerUrl,
     paymentId: payment.id,
+    tenantId: payment.tenantId,
     receipt,
   };
 }
@@ -147,7 +154,7 @@ async function claimToWallet(auth: ClaimAuth, noteString: string, address: strin
  * throws 502 — the XLM sits in custody for a manual refund (real PDAX, #69, would
  * automate the reversal).
  */
-async function claimToBank(auth: ClaimAuth, noteString: string, bank: ClaimBankPayout): Promise<ClaimResult> {
+async function claimToBank(auth: ClaimAuth, noteString: string, bank: ClaimBankPayout): Promise<Dispatched> {
   const { note, payment } = await resolveClaimablePayment(auth, noteString);
 
   // 1) Real ZK withdraw into custody (the server/relayer account holds the XLM
@@ -217,6 +224,7 @@ async function claimToBank(auth: ClaimAuth, noteString: string, bank: ClaimBankP
     txHash: withdraw.txHash,
     explorerUrl: withdraw.explorerUrl,
     paymentId: payment.id,
+    tenantId: payment.tenantId,
     receipt: (receiptRow?.json as Receipt | undefined) ?? undefined,
   };
 }

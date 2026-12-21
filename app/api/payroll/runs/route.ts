@@ -10,6 +10,7 @@ import { previewRunSchema } from "@/lib/validation/payroll-run";
 import { recordAudit } from "@/lib/audit/log";
 import { problem } from "@/lib/http/problem";
 import { problemFromError } from "@/lib/http/respond";
+import { track } from "@/lib/analytics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,6 +59,7 @@ export async function POST(req: Request): Promise<Response> {
       ip: clientIp(req),
     });
 
+    if (!runId) track("payroll_run_created", { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json({ run }, { status: runId ? 200 : 201 });
   } catch (e) {
     return problemFromError(e);

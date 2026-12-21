@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "../../../lib/auth/session";
+import { track } from "../../../lib/analytics";
 import { assertCsrf } from "../../../lib/auth/csrf";
 import { resolveApiKey } from "../../../lib/auth/api-key";
 import { enforceRateLimit } from "../../../lib/auth/rate-limit";
@@ -27,11 +28,11 @@ async function resolvePaymentsTenant(
   req: Request,
   rateLimit: { limit: number; windowSec: number },
   scope: string,
-): Promise<{ tenantId: string } | { response: Response }> {
+): Promise<{ tenantId: string; userId?: string } | { response: Response }> {
   const session = await getSessionUser();
   if (session) {
     assertCsrf(req); // interactive path keeps its CSRF gate
-    return { tenantId: session.tenantId };
+    return { tenantId: session.tenantId, userId: session.id };
   }
   const auth = req.headers.get("authorization") ?? "";
   const resolved = auth.startsWith("Bearer ") ? await resolveApiKey(auth.slice("Bearer ".length).trim()) : null;
@@ -56,7 +57,7 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const authed = await resolvePaymentsTenant(req, API_KEY_WRITE_LIMIT, "payments:create");
     if ("response" in authed) return authed.response;
-    const { tenantId } = authed;
+    const { tenantId, userId } = authed;
 
     const json = await req.json().catch(() => null);
     const parsed = createPaymentSchema.safeParse(json);
@@ -93,6 +94,7 @@ export async function POST(req: Request): Promise<Response> {
     if (idemKey) {
       await setCachedIdempotent(scope, idemKey, result.id);
     }
+    track("payment_created", { tenantId, userId }, { source: userId ? "app" : "api" });
 
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

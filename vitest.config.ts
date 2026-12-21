@@ -7,6 +7,8 @@ loadDotenv();
 export default defineConfig({
   test: {
     environment: "node",
+    // Never send product analytics from tests, whatever the local .env says (#291).
+    env: { ENABLE_ANALYTICS: "false" },
     globals: false,
     pool: "forks",
     poolOptions: { forks: { singleFork: true } },

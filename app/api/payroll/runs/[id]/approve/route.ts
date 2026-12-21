@@ -8,6 +8,7 @@ import { assertCsrf } from "@/lib/auth/csrf";
 import { approveRun } from "@/lib/payroll/run/lifecycle";
 import { recordAudit } from "@/lib/audit/log";
 import { problemFromError } from "@/lib/http/respond";
+import { track } from "@/lib/analytics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,6 +37,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
     });
 
+    track("payroll_run_approved", { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json({ run });
   } catch (e) {
     return problemFromError(e);

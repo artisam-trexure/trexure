@@ -8,6 +8,7 @@ import { assertCsrf } from "@/lib/auth/csrf";
 import { createDisclosureLink, revokeDisclosureLink } from "@/lib/reports/disclosure-link";
 import { problem, AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
+import { track } from "@/lib/analytics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
 
     const minted = await createDisclosureLink(session.tenantId, id, session.id);
+    track("disclosure_link_created", { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json(minted, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

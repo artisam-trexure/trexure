@@ -67,6 +67,12 @@ const EnvSchema = z.object({
   // env var is required to run/deploy.
   EMAIL_PROVIDER: z.enum(["mock", "resend"]).default("mock"),
   EMAIL_FROM: z.string().min(1).default("Trexure <noreply@trexure.example>"),
+  // Product analytics (#291). Server-side PostHog capture, off by default. The
+  // project key is PostHog's public project key (phc_…); host is the region's
+  // ingestion host (US https://us.i.posthog.com, EU https://eu.i.posthog.com).
+  ENABLE_ANALYTICS: boolFromString.default(false),
+  POSTHOG_KEY: z.string().regex(/^phc_[A-Za-z0-9]+$/, "POSTHOG_KEY must be a PostHog project key (phc_…)").optional(),
+  POSTHOG_HOST: z.string().url().default("https://us.i.posthog.com"),
   // Gate for brand-new payment submission (#32). Defaults ON now that the
   // shielded_transfer contract is deployed (#31/#36) and the create→SETTLED
   // loop runs end-to-end on testnet (#40). Set "false" as a deploy-time kill
