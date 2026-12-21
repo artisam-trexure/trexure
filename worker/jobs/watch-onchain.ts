@@ -2,7 +2,7 @@ import "server-only";
 import type { Job } from "bullmq";
 import { prisma } from "../../lib/db";
 import { env } from "../../lib/env";
-import { getContractEvents } from "../../lib/stellar/client";
+import { getContractEvents, operatorAddress } from "../../lib/stellar/client";
 import { reconcileQueue, QUEUE } from "../../lib/queue";
 
 export const MAX_WATCH_ATTEMPTS = 10;
@@ -30,7 +30,12 @@ export async function processWatchOnchain(job: Job<{ paymentId: string }>): Prom
     topic: payment.intentId, // intent id is the on-chain join key, carried in the contract event topic/data (not a tx memo — Soroban rejects classic memos)
     startLedger,
   });
-  const match = events[0];
+  // #285: the contract accepts any sender that authorizes the call, so anyone can
+  // record an event for a known intent id under their own address. Only the
+  // operator's events count. A sender-less event comes from a pre-#285 contract,
+  // which cannot emit the new shape (and the new contract cannot emit the old one).
+  const operator = operatorAddress();
+  const match = events.find((e) => e.sender === undefined || e.sender === operator);
 
   if (match) {
     await prisma.paymentLeg.upsert({

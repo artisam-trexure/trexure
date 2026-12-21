@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   rpc,
+  Address,
   Keypair,
   Contract,
   TransactionBuilder,
@@ -23,11 +24,20 @@ const server = new rpc.Server(env.STELLAR_RPC_URL, {
 const sourceKeypair = (): Keypair => Keypair.fromSecret(env.STELLAR_SOURCE_SECRET);
 
 /**
+ * The platform operator's public key: the account `buildAndSubmitPrivatePayment`
+ * passes as `sender` (#285). The watcher accepts only events recorded by it.
+ */
+export const operatorAddress = (): string => sourceKeypair().publicKey();
+
+/**
  * Build, server-sign (STELLAR_SOURCE_SECRET) and submit a Soroban private-payment tx.
- * The intentId — the reconciliation join key — travels as the first contract-call
- * argument; the contract publishes an event (topics=(intentId,), data=commitment)
- * that watch-onchain confirms against. Soroban transactions reject classic memos,
- * so none is attached (#30).
+ * The contract requires the sender's authorization (#285). The sender is the
+ * platform operator account — the same account that is the transaction source —
+ * so the source-account authorization from simulation satisfies `require_auth`
+ * and the tx signature covers it. The intentId — the reconciliation join key —
+ * is the second argument; the contract publishes an event
+ * (topics=(intentId,), data=(sender, commitment)) that watch-onchain confirms
+ * against. Soroban transactions reject classic memos, so none is attached (#30).
  * Returns the testnet tx hash, settling ledger, and the ZK contract id used.
  */
 export async function buildAndSubmitPrivatePayment(args: {
@@ -44,6 +54,8 @@ export async function buildAndSubmitPrivatePayment(args: {
 
   const operation = contract.call(
     "shielded_transfer",
+    // #285: the operator is the sender (decision recorded on the issue).
+    new Address(keypair.publicKey()).toScVal(),
     nativeToScVal(args.intentId, { type: "string" }),
     nativeToScVal(args.amount, { type: "string" }),
     nativeToScVal(args.sourceAsset, { type: "string" }),
@@ -92,15 +104,20 @@ export async function buildAndSubmitPrivatePayment(args: {
 /**
  * Wrap Soroban RPC getEvents for a contract/topic from a starting ledger.
  * The topic filter is the intentId as an XDR-encoded ScVal string (the RPC
- * matches base64 ScVals, not raw text), and the event value decodes to the
+ * matches base64 ScVals, not raw text). The event value decodes to the
  * commitment the contract recorded — mapped to the reconciliation shape
- * [{txHash, ledger, proofHash}].
+ * [{txHash, ledger, proofHash, sender?}].
+ *
+ * Two value shapes are accepted, so the watcher keeps working across the
+ * contract switch (#285):
+ *   - `commitment`             — contracts deployed before #285
+ *   - `[sender, commitment]`   — contracts with sender authorization
  */
 export async function getContractEvents(args: {
   contractId: string;
   topic: string;
   startLedger: number;
-}): Promise<Array<{ txHash: string; ledger: number; proofHash: string }>> {
+}): Promise<Array<{ txHash: string; ledger: number; proofHash: string; sender?: string }>> {
   const res = await server.getEvents({
     startLedger: args.startLedger,
     filters: [
@@ -118,12 +135,20 @@ export async function getContractEvents(args: {
     // so anything else is SDK/RPC shape drift the watcher should retry, not persist as
     // a corrupted proofHash.
     const decoded: unknown = scValToNative(e.value as Parameters<typeof scValToNative>[0]);
-    if (typeof decoded !== "string") {
-      throw new Error(
-        `getContractEvents: expected string commitment, got ${typeof decoded} for tx ${e.txHash}`,
-      );
+    if (typeof decoded === "string") {
+      return { txHash: e.txHash, ledger: e.ledger, proofHash: decoded };
     }
-    return { txHash: e.txHash, ledger: e.ledger, proofHash: decoded };
+    if (
+      Array.isArray(decoded) &&
+      decoded.length === 2 &&
+      typeof decoded[0] === "string" &&
+      typeof decoded[1] === "string"
+    ) {
+      return { txHash: e.txHash, ledger: e.ledger, proofHash: decoded[1], sender: decoded[0] };
+    }
+    throw new Error(
+      `getContractEvents: expected string commitment or [sender, commitment], got ${typeof decoded} for tx ${e.txHash}`,
+    );
   });
 }
 

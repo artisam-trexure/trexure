@@ -1,5 +1,5 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, BytesN, Env, String, Vec};
+use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
 
 mod groth16;
 // ShieldedPool spike (#62) — gated behind the `pool` feature so the production
@@ -27,21 +27,29 @@ impl Groth16Verifier {
     /// the payment's commitment on-chain so the off-chain watcher can confirm
     /// the intent by contract event.
     ///
+    /// `sender` must authorize the call (`require_auth`), so only the account
+    /// that records the intent can record it (#285). The contract accepts any
+    /// sender address; which account the app uses is an app-side choice.
+    ///
     /// Event shape (what `watch-onchain` filters on):
-    ///   topics = (intent_id,)   — the reconciliation join key
-    ///   data   = commitment     — the payment's proofHash / ZK commitment
+    ///   topics = (intent_id,)            — the reconciliation join key (unchanged)
+    ///   data   = (sender, commitment)    — who recorded it + the payment's proofHash
+    /// Contracts deployed before #285 published `data = commitment` alone; the
+    /// app's event decoder accepts both shapes.
     pub fn shielded_transfer(
         env: Env,
+        sender: Address,
         intent_id: String,
         amount: String,
         source_asset: String,
         commitment: String,
     ) {
+        sender.require_auth();
         // amount/source_asset stay out of the event payload; they are already
         // visible as call arguments in the tx envelope and add nothing to the
-        // join. The event carries only join key + commitment.
+        // join. The event carries only join key, sender and commitment.
         let _ = (&amount, &source_asset);
-        env.events().publish((intent_id,), commitment);
+        env.events().publish((intent_id,), (sender, commitment));
     }
 
     /// Generic Groth16 verification over BLS12-381 using Soroban host pairings.
@@ -74,35 +82,101 @@ impl Groth16Verifier {
 
 #[cfg(test)]
 mod test {
+    extern crate std;
     use super::*;
-    use soroban_sdk::testutils::Events;
+    use soroban_sdk::testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, Events, MockAuth, MockAuthInvoke};
     use soroban_sdk::{vec, Env, IntoVal, String};
 
-    #[test]
-    fn shielded_transfer_emits_intent_topic_and_commitment_data() {
+    struct Args {
+        intent: String,
+        amount: String,
+        asset: String,
+        commitment: String,
+    }
+
+    fn setup() -> (Env, Address, Args) {
         let env = Env::default();
         let contract_id = env.register(Groth16Verifier, ());
+        let args = Args {
+            intent: String::from_str(&env, "intent_abc123"),
+            amount: String::from_str(&env, "1200.00"),
+            asset: String::from_str(&env, "USDC"),
+            commitment: String::from_str(&env, "0xdeadbeef"),
+        };
+        (env, contract_id, args)
+    }
+
+    #[test]
+    fn authorized_sender_records_intent_with_sender_and_commitment() {
+        let (env, contract_id, a) = setup();
         let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+        env.mock_all_auths();
 
-        let intent = String::from_str(&env, "intent_abc123");
-        let commitment = String::from_str(&env, "0xdeadbeef");
-        client.shielded_transfer(
-            &intent,
-            &String::from_str(&env, "1200.00"),
-            &String::from_str(&env, "USDC"),
-            &commitment,
+        client.shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+
+        // The sender's authorization was required for exactly this call.
+        assert_eq!(
+            env.auths(),
+            std::vec![(
+                sender.clone(),
+                AuthorizedInvocation {
+                    function: AuthorizedFunction::Contract((
+                        contract_id.clone(),
+                        soroban_sdk::Symbol::new(&env, "shielded_transfer"),
+                        (sender.clone(), a.intent.clone(), a.amount.clone(), a.asset.clone(), a.commitment.clone())
+                            .into_val(&env),
+                    )),
+                    sub_invocations: std::vec![],
+                }
+            )]
         );
-
+        // Topic stays (intent_id,) so the watcher's filter is unchanged.
         assert_eq!(
             env.events().all(),
             vec![
                 &env,
                 (
                     contract_id,
-                    (intent,).into_val(&env),
-                    commitment.into_val(&env)
+                    (a.intent,).into_val(&env),
+                    (sender, a.commitment).into_val(&env)
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn call_without_sender_authorization_is_refused() {
+        let (env, contract_id, a) = setup();
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+
+        // No auth mocked: require_auth must fail and nothing is recorded.
+        let res = client.try_shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        assert!(res.is_err());
+        assert_eq!(env.events().all().len(), 0);
+    }
+
+    #[test]
+    fn authorization_from_a_different_account_is_refused() {
+        let (env, contract_id, a) = setup();
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+        let other = Address::generate(&env);
+
+        // `other` signs for this exact invocation, but the contract asks `sender`.
+        env.mock_auths(&[MockAuth {
+            address: &other,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "shielded_transfer",
+                args: (sender.clone(), a.intent.clone(), a.amount.clone(), a.asset.clone(), a.commitment.clone())
+                    .into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        let res = client.try_shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        assert!(res.is_err());
+        assert_eq!(env.events().all().len(), 0);
     }
 }

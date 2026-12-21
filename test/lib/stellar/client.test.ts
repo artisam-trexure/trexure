@@ -7,6 +7,7 @@ const getEvents = vi.fn();
 const getAccount = vi.fn();
 const prepareTransaction = vi.fn(async (tx: unknown) => tx);
 const addMemo = vi.fn();
+const contractCall = vi.fn((..._args: unknown[]) => ({ _op: "invoke" }));
 
 vi.mock("@stellar/stellar-sdk", () => {
   class FakeKeypair {
@@ -16,7 +17,11 @@ vi.mock("@stellar/stellar-sdk", () => {
   }
   class FakeContract {
     constructor(public id: string) {}
-    call() { return { _op: "invoke" }; }
+    call(...a: unknown[]) { return contractCall(...a); }
+  }
+  class FakeAddress {
+    constructor(public addr: string) {}
+    toScVal() { return { _address: this.addr }; }
   }
   class FakeTransactionBuilder {
     addOperation() { return this; }
@@ -33,6 +38,7 @@ vi.mock("@stellar/stellar-sdk", () => {
     },
     Keypair: FakeKeypair,
     Contract: FakeContract,
+    Address: FakeAddress,
     TransactionBuilder: vi.fn().mockImplementation(() => new FakeTransactionBuilder()),
     Networks: { TESTNET: "Test SDF Network ; September 2015" },
     Memo: { text: (t: string) => ({ _memo: t }) },
@@ -73,6 +79,21 @@ describe("buildAndSubmitPrivatePayment", () => {
     expect(res.ledger).toBe(555);
     expect(res.contractId).toBe("CCONTRACTID");
     expect(sendTransaction).toHaveBeenCalledOnce();
+  });
+
+  it("passes the operator account as the sender, first argument (#285)", async () => {
+    const { buildAndSubmitPrivatePayment } = await import("../../../lib/stellar/client");
+    await buildAndSubmitPrivatePayment({
+      intentId: "intent_1", amount: "2500.00", sourceAsset: "USDC", commitment: "0xc0ffee",
+    });
+    expect(contractCall).toHaveBeenCalledOnce();
+    const [fn, sender, intent, amount, asset, commitment] = contractCall.mock.calls[0]!;
+    expect(fn).toBe("shielded_transfer");
+    expect(sender).toEqual({ _address: "GSOURCEPUBLICKEY" });
+    expect(intent).toMatchObject({ _scval: "intent_1" });
+    expect(amount).toMatchObject({ _scval: "2500.00" });
+    expect(asset).toMatchObject({ _scval: "USDC" });
+    expect(commitment).toMatchObject({ _scval: "0xc0ffee" });
   });
 
   it("never attaches a classic memo — Soroban txs reject memos (regression #30)", async () => {
@@ -134,6 +155,25 @@ describe("getContractEvents", () => {
     const { getContractEvents } = await import("../../../lib/stellar/client");
     const out = await getContractEvents({ contractId: "C", topic: "intent_9", startLedger: 1 });
     expect(out).toEqual([{ txHash: "tx9", ledger: 700, proofHash: "0xcommitment" }]);
+  });
+
+  it("decodes the post-#285 [sender, commitment] value into proofHash + sender", async () => {
+    getEvents.mockResolvedValueOnce({
+      events: [{ txHash: "tx10", ledger: 701, value: { _scval: ["GSENDER", "0xcommitment"] } }],
+    });
+    const { getContractEvents } = await import("../../../lib/stellar/client");
+    const out = await getContractEvents({ contractId: "C", topic: "intent_10", startLedger: 1 });
+    expect(out).toEqual([{ txHash: "tx10", ledger: 701, proofHash: "0xcommitment", sender: "GSENDER" }]);
+  });
+
+  it("rejects a malformed tuple value rather than guessing which part is the commitment", async () => {
+    getEvents.mockResolvedValueOnce({
+      events: [{ txHash: "txbad2", ledger: 802, value: { _scval: ["GSENDER", 42] } }],
+    });
+    const { getContractEvents } = await import("../../../lib/stellar/client");
+    await expect(
+      getContractEvents({ contractId: "C", topic: "intent_bad2", startLedger: 1 }),
+    ).rejects.toThrow(/expected string commitment/i);
   });
 
   it("throws on a non-string decoded value instead of persisting '[object Object]'", async () => {

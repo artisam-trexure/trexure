@@ -3523,3 +3523,12 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 ## [Docs] AGENT.md engineering guide — #293
 - Adds `AGENT.md`, the stack, conventions and security guide that `SPEC.md` and the deploy/CI/migration docs already cite (`AGENT §4`, `§6`, `§8`, `§10`).
 - Records the rule that `web` and `worker` deploy from the same branch so the worker never runs code newer than the database schema.
+
+## [Instawards W1 · D1] shielded_transfer requires the sender's authorization — #285
+- **Contract** (`zk/verifier/src/lib.rs`): `shielded_transfer(sender, intent_id, amount, source_asset, commitment)` calls `sender.require_auth()` before recording. The event topic stays `(intent_id,)`; the data is now `(sender, commitment)`.
+- **Who is the sender** (decision on #285): the platform operator account (`STELLAR_SOURCE_SECRET`). It is also the transaction source, so the source-account authorization from simulation satisfies `require_auth` and no extra signature is needed. The contract accepts any address, so per-tenant senders later are an app-side change.
+- **App** (`lib/stellar/client.ts`): passes the operator as `sender`; `getContractEvents` decodes both the old (`commitment`) and new (`[sender, commitment]`) event values, so the watcher works across the contract switch.
+- **Watcher** (`worker/jobs/watch-onchain.ts`): confirms a payment only from an event whose sender is the operator (or a sender-less event from a pre-#285 contract). The contract accepts any authorizing sender, so another account's event for a known intent id is skipped instead of being taken as the confirmation.
+- **Tests**: contract tests for the authorized path, a call with no authorization, and authorization from a different account (removing `require_auth` fails all three); client tests for the sender argument and both event shapes.
+- **Testnet check** on a scratch deployment of this build (`CDKX75GKUER3G2OWNMGWQIA3GXZ5MCET2PYOEYH7A7UYGT3O7WXWBXVH`, not the live contract): the app's own call recorded the intent (tx `508c6035d063cadbe46c84011b695783fea1425d3734303203c8fe5a46ee6e28`) and the event decoded with the operator as sender; a call from another account naming the operator as sender failed on-chain (tx `3d33c5f812aa28e203610ba7cccf2b736333532fb6ce56aa6af981bc66328f6c`).
+- **Deploy order**: the live contract (`ZK_CONTRACT_ID`) still has the old 4-argument signature. Promote this to `staging` only together with the new contract deployment and `ZK_CONTRACT_ID` switch (#289).

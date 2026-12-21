@@ -34,7 +34,10 @@ const h = vi.hoisted(() => {
 
 vi.mock("../../lib/db", () => ({ prisma: h.prisma }));
 vi.mock("../../lib/env", () => ({ env: { ZK_CONTRACT_ID: "C_ENV" } }));
-vi.mock("../../lib/stellar/client", () => ({ getContractEvents: h.getContractEvents }));
+vi.mock("../../lib/stellar/client", () => ({
+  getContractEvents: h.getContractEvents,
+  operatorAddress: () => "GOPERATOR",
+}));
 vi.mock("../../lib/queue", () => ({
   QUEUE: { WATCH_ONCHAIN: "watch-onchain", RECONCILE: "reconcile" },
   reconcileQueue: { add: h.reconcileAdd },
@@ -62,6 +65,24 @@ describe("processWatchOnchain", () => {
     expect(leg).toMatchObject({ status: "CONFIRMED", txHash: "tx_9", ledger: 777 });
     expect(h.store.payments.get("p1")).toMatchObject({ status: "ONCHAIN_CONFIRMED", proofHash: "ph_9" });
     expect(h.reconcileAdd).toHaveBeenCalledWith("reconcile", { paymentId: "p1" });
+  });
+
+  it("skips an event recorded by another sender and confirms the operator's (#285)", async () => {
+    h.getContractEvents.mockResolvedValue([
+      { txHash: "tx_spoof", ledger: 770, proofHash: "ph_spoof", sender: "GATTACKER" },
+      { txHash: "tx_op", ledger: 771, proofHash: "ph_op", sender: "GOPERATOR" },
+    ]);
+    await processWatchOnchain(job());
+    expect(h.store.legs[0]).toMatchObject({ txHash: "tx_op", ledger: 771 });
+    expect(h.store.payments.get("p1")).toMatchObject({ status: "ONCHAIN_CONFIRMED", proofHash: "ph_op" });
+  });
+
+  it("treats only foreign-sender events as no event: throws to retry", async () => {
+    h.getContractEvents.mockResolvedValue([
+      { txHash: "tx_spoof", ledger: 770, proofHash: "ph_spoof", sender: "GATTACKER" },
+    ]);
+    await expect(processWatchOnchain(job())).rejects.toThrow(/no event/);
+    expect(h.reconcileAdd).not.toHaveBeenCalled();
   });
 
   it("polls the intentId as the topic", async () => {
