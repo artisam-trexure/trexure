@@ -10,7 +10,7 @@
 7. `pnpm build` — `next build` (stricter typecheck incl. `typedRoutes`)
 8. `pnpm audit --audit-level high` — 0 high/critical advisories
 
-> The CI workflow (added in Phase 0) runs the `quality` (typecheck/lint/test against postgres+redis), `build`, and gating `audit` jobs on every PR to any base branch.
+> The CI workflow (added in Phase 0) runs the `quality` (typecheck/lint/test against postgres+redis) and `build` jobs on every PR to any base branch. Step 8 (`pnpm audit`) runs only in the local `pnpm ci` script; there is no `audit` job in the workflow.
 
 ## AGENT §8 minimum coverage (all present & green)
 - **Auth** — login success/failure, throttling, session lifecycle → `lib/auth/*.test.ts`, `app/api/auth/login/route.test.ts`.
@@ -36,7 +36,7 @@ Most items are proven by the automated suite; the rest were verified live during
 | A6 worker matches both legs on intent id → SETTLED + receipt | `lib/reconcile/matcher.test.ts` (both orderings, no-op), `lib/reconcile/receipt.test.ts` |
 | A7 `GET /receipt` returns §6.4 shape | `lib/reconcile/receipt.test.ts` (exact key set); `app/api/payments/[id]/receipt/route.test.ts` |
 | A8 Tenant A cannot read Tenant B | tenant-isolation suites (above) |
-| A9 security headers; no secret in client bundle; audit clean | `middleware.test.ts` (CSP/HSTS/headers); gating `audit` CI job; build emits no `NEXT_PUBLIC_*` secrets |
+| A9 security headers; no secret in client bundle; audit clean | `middleware.test.ts` (CSP/HSTS/headers); `pnpm audit` in the local `pnpm ci` script (not a CI job); build emits no `NEXT_PUBLIC_*` secrets |
 | A10 no secret in git history | `.env` is gitignored and never committed; secrets only from env |
 | A11 clean checkout boots end-to-end | **E2E verified Phase 5** (`worker:dev` + `/api/health` → `{"status":"ok",...}`) |
 | A12 web + worker deploy on Railway, pass `/api/health` | deploy-time (see `docs/deploy/railway.md`); `worker:prod` boots + heartbeats locally |

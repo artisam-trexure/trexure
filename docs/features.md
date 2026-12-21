@@ -3519,3 +3519,7 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - `typedRoutes` moved out of `experimental` to top-level in `next.config.ts`.
 - Seed writes `Bytes` columns as `Uint8Array<ArrayBuffer>` (Prisma 7 `Bytes`
   type) instead of Node `Buffer`.
+
+## [Docs] AGENT.md engineering guide — #293
+- Adds `AGENT.md`, the stack, conventions and security guide that `SPEC.md` and the deploy/CI/migration docs already cite (`AGENT §4`, `§6`, `§8`, `§10`).
+- Records the rule that `web` and `worker` deploy from the same branch so the worker never runs code newer than the database schema.
