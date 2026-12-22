@@ -6,7 +6,7 @@ import { KpiStat } from "@/components/ui/KpiStat";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DemoReplayButton } from "@/components/shell/DemoReplayButton";
 import { DemoReplayController } from "@/components/demo/DemoReplayController";
-import { SAMPLE_INTENT_ID } from "@/lib/demo/replay";
+import { SAMPLE_INTENT_PREFIX } from "@/lib/demo/replay";
 import { requireSession } from "@/lib/auth/session";
 import { forTenant } from "@/lib/db";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage(): Promise<JSX.Element> {
   const kpis = await getDashboardKpis();
   const user = await requireSession();
-  const sample = await forTenant(user.tenantId).payment.findFirst({ where: { intentId: SAMPLE_INTENT_ID } });
+  const sample = await forTenant(user.tenantId).payment.findFirst({ where: { intentId: { startsWith: SAMPLE_INTENT_PREFIX } } });
   const csrfToken = (await cookies()).get(CSRF_COOKIE_NAME)?.value ?? "";
 
   return (

@@ -13,6 +13,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { env } from "../env";
 import { logger } from "../log";
+import { IntentAlreadyRecordedError, isAlreadyRecordedError } from "./contract-errors";
 
 const NETWORK_PASSPHRASE = Networks.TESTNET;
 
@@ -70,8 +71,17 @@ export async function buildAndSubmitPrivatePayment(args: {
     .setTimeout(60)
     .build();
 
-  // Soroban requires simulate/prepare before submit.
-  tx = await server.prepareTransaction(tx);
+  // Soroban requires simulate/prepare before submit. Simulation runs the
+  // contract, so a repeated intent is refused here with a typed error (#287).
+  try {
+    tx = await server.prepareTransaction(tx);
+  } catch (err) {
+    if (isAlreadyRecordedError(err)) {
+      logger.warn({ intentId: args.intentId }, "intent already recorded on-chain; not resubmitting");
+      throw new IntentAlreadyRecordedError(args.intentId);
+    }
+    throw err;
+  }
   tx.sign(keypair);
 
   const sent = await server.sendTransaction(tx);

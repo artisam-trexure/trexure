@@ -1,5 +1,9 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, Address, BytesN, Env, String, Vec};
+use soroban_sdk::xdr::ToXdr;
+use soroban_sdk::{
+    contract, contracterror, contractimpl, contracttype, panic_with_error, Address, BytesN, Env,
+    String, Vec,
+};
 
 mod groth16;
 // ShieldedPool spike (#62) — gated behind the `pool` feature so the production
@@ -14,6 +18,31 @@ mod mimc_constants;
 mod pool;
 #[cfg(all(test, feature = "pool"))]
 mod withdraw_fixture;
+
+/// Typed errors of the commitment recorder. Codes are part of the contract's
+/// public interface: the app maps `Error(Contract, #1)` to a non-retrying
+/// "already recorded" refusal (#287). Never renumber.
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum VerifierError {
+    /// `shielded_transfer` was called again with an `intent_id` that is already recorded.
+    AlreadyRecorded = 1,
+}
+
+/// Persistent storage keys of the commitment recorder.
+#[contracttype]
+#[derive(Clone)]
+pub enum VerifierKey {
+    /// Set once an intent is recorded, by any sender. The key is the SHA-256 of
+    /// the XDR encoding of `intent_id`: fixed size, whatever the id's length.
+    Recorded(BytesN<32>),
+}
+
+fn recorded_key(env: &Env, intent_id: &String) -> VerifierKey {
+    let digest = env.crypto().sha256(&intent_id.clone().to_xdr(env));
+    VerifierKey::Recorded(digest.to_bytes())
+}
 
 #[contract]
 pub struct Groth16Verifier;
@@ -31,6 +60,12 @@ impl Groth16Verifier {
     /// that records the intent can record it (#285). The contract accepts any
     /// sender address; which account the app uses is an app-side choice.
     ///
+    /// Each `intent_id` can be recorded once, whoever the sender is (#287): a
+    /// second call with the same id fails with `VerifierError::AlreadyRecorded`
+    /// and publishes nothing. `is_recorded` reads it. Accepted trade-off: an
+    /// account that learns an id before it is recorded can use it up. Ids are
+    /// random 128-bit values, and the payment can be made again with a new one.
+    ///
     /// Event shape (what `watch-onchain` filters on):
     ///   topics = (intent_id,)            — the reconciliation join key (unchanged)
     ///   data   = (sender, commitment)    — who recorded it + the payment's proofHash
@@ -45,11 +80,31 @@ impl Groth16Verifier {
         commitment: String,
     ) {
         sender.require_auth();
+
+        let key = recorded_key(&env, &intent_id);
+        let storage = env.storage().persistent();
+        if storage.has(&key) {
+            panic_with_error!(&env, VerifierError::AlreadyRecorded);
+        }
+        storage.set(&key, &true);
+        // Extended once, here, to the network's maximum TTL. Using the maximum as
+        // the threshold too makes this independent of the network's minimum TTL.
+        let max_ttl = env.storage().max_ttl();
+        storage.extend_ttl(&key, max_ttl, max_ttl);
+
         // amount/source_asset stay out of the event payload; they are already
         // visible as call arguments in the tx envelope and add nothing to the
         // join. The event carries only join key, sender and commitment.
         let _ = (&amount, &source_asset);
         env.events().publish((intent_id,), (sender, commitment));
+    }
+
+    /// Whether `intent_id` has already been recorded by `shielded_transfer`.
+    /// Read-only; anyone can call it.
+    pub fn is_recorded(env: Env, intent_id: String) -> bool {
+        env.storage()
+            .persistent()
+            .has(&recorded_key(&env, &intent_id))
     }
 
     /// Generic Groth16 verification over BLS12-381 using Soroban host pairings.
@@ -178,5 +233,107 @@ mod test {
         let res = client.try_shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
         assert!(res.is_err());
         assert_eq!(env.events().all().len(), 0);
+        assert!(!client.is_recorded(&a.intent));
+    }
+
+    #[test]
+    fn repeated_intent_is_refused_with_already_recorded() {
+        let (env, contract_id, a) = setup();
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+        env.mock_all_auths();
+
+        client.shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        assert_eq!(env.events().all().len(), 1);
+
+        // Same intent_id again (even with a different commitment): typed refusal.
+        let res = client.try_shielded_transfer(
+            &sender,
+            &a.intent,
+            &a.amount,
+            &a.asset,
+            &String::from_str(&env, "0xfeedface"),
+        );
+        assert_eq!(
+            res,
+            Err(Ok(soroban_sdk::Error::from_contract_error(
+                VerifierError::AlreadyRecorded as u32
+            )))
+        );
+        // A failed invocation publishes no event.
+        assert_eq!(env.events().all().len(), 0);
+    }
+
+    #[test]
+    fn a_different_intent_is_still_recorded() {
+        let (env, contract_id, a) = setup();
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+        env.mock_all_auths();
+
+        client.shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        let other = String::from_str(&env, "intent_def456");
+        client.shielded_transfer(&sender, &other, &a.amount, &a.asset, &a.commitment);
+
+        assert!(client.is_recorded(&a.intent));
+        assert!(client.is_recorded(&other));
+    }
+
+    #[test]
+    fn repeated_intent_from_another_sender_is_refused() {
+        let (env, contract_id, a) = setup();
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        env.mock_all_auths();
+
+        client.shielded_transfer(&Address::generate(&env), &a.intent, &a.amount, &a.asset, &a.commitment);
+        let res = client.try_shielded_transfer(
+            &Address::generate(&env),
+            &a.intent,
+            &a.amount,
+            &a.asset,
+            &a.commitment,
+        );
+        assert_eq!(
+            res,
+            Err(Ok(soroban_sdk::Error::from_contract_error(
+                VerifierError::AlreadyRecorded as u32
+            )))
+        );
+    }
+
+    #[test]
+    fn is_recorded_is_false_before_and_true_after() {
+        let (env, contract_id, a) = setup();
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+
+        // Read-only: no authorization needed.
+        assert!(!client.is_recorded(&a.intent));
+        env.mock_all_auths();
+        client.shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        assert!(client.is_recorded(&a.intent));
+        assert!(!client.is_recorded(&String::from_str(&env, "intent_never_sent")));
+    }
+
+    #[test]
+    fn recorded_entry_ttl_is_extended_to_the_maximum() {
+        use soroban_sdk::testutils::{storage::Persistent as _, Ledger as _};
+        let (env, contract_id, a) = setup();
+        // A minimum TTL already far above zero must not stop the extension.
+        env.ledger().with_mut(|l| {
+            l.min_persistent_entry_ttl = 2_073_600;
+            l.max_entry_ttl = 3_110_400;
+        });
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+        env.mock_all_auths();
+
+        client.shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        let ttl = env.as_contract(&contract_id, || {
+            let key = recorded_key(&env, &a.intent);
+            env.storage().persistent().get_ttl(&key)
+        });
+        let max = env.as_contract(&contract_id, || env.storage().max_ttl());
+        assert_eq!(ttl, max);
     }
 }

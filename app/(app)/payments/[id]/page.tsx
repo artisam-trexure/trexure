@@ -10,7 +10,7 @@ import { RetryReconcileButton } from "@/components/payments/RetryReconcileButton
 import { VerifyProofButton } from "@/components/zk/VerifyProofButton";
 import { ShareDisclosureButton } from "@/components/payments/ShareDisclosureButton";
 import { Icon } from "@/components/ui/Icon";
-import { SAMPLE_INTENT_ID } from "@/lib/demo/replay";
+import { isSampleIntent } from "@/lib/demo/replay";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export default async function PaymentDetailPage({
   // Use the real double-submit token from the cookie set at login (assertCsrf
   // compares header === cookie); a freshly issued token would not match.
   const csrfToken = (await cookies()).get(CSRF_COOKIE_NAME)?.value ?? "";
-  const isSample = payment.intentId === SAMPLE_INTENT_ID;
+  const isSample = isSampleIntent(payment.intentId);
 
   return (
     <div className="flex flex-col gap-stack-md">

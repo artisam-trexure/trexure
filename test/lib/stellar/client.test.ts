@@ -113,6 +113,27 @@ describe("buildAndSubmitPrivatePayment", () => {
   });
 });
 
+describe("buildAndSubmitPrivatePayment — simulation refusals (#287)", () => {
+  const args = { intentId: "intent_1", amount: "1", sourceAsset: "USDC", commitment: "0xc" };
+
+  it("maps the contract's AlreadyRecorded error to a typed 409 and submits nothing", async () => {
+    prepareTransaction.mockRejectedValueOnce(new Error("HostError: Error(Contract, #1)"));
+    const { buildAndSubmitPrivatePayment } = await import("../../../lib/stellar/client");
+    await expect(buildAndSubmitPrivatePayment(args)).rejects.toMatchObject({
+      name: "IntentAlreadyRecordedError", status: 409, retryable: false, intentId: "intent_1",
+    });
+    expect(sendTransaction).not.toHaveBeenCalled();
+  });
+
+  it("rethrows any other simulation error unchanged", async () => {
+    const err = new Error("HostError: Error(Contract, #2)");
+    prepareTransaction.mockRejectedValueOnce(err);
+    const { buildAndSubmitPrivatePayment } = await import("../../../lib/stellar/client");
+    await expect(buildAndSubmitPrivatePayment(args)).rejects.toBe(err);
+    expect(sendTransaction).not.toHaveBeenCalled();
+  });
+});
+
 describe("getContractEvents", () => {
   it("maps Soroban getEvents into [{txHash, ledger, proofHash}]", async () => {
     getEvents.mockResolvedValueOnce({
