@@ -36,6 +36,11 @@ describe("middleware", () => {
     expect(middleware(req("/api/auth/login")).status).toBe(200);
   });
 
+  it("serves the logo to visitors with no workspace session", () => {
+    expect(middleware(req("/logo.png")).status).toBe(200);
+    expect(middleware(req("/logo.png", { receiverCookie: true })).status).toBe(200);
+  });
+
   it("allows the self-serve signup page and API without a session (#33)", () => {
     expect(middleware(req("/signup")).status).toBe(200);
     expect(middleware(req("/api/auth/signup")).status).toBe(200);

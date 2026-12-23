@@ -15,6 +15,8 @@ const PUBLIC_EXACT = new Set([
   "/api/auth/signup",
   "/api/team/invitations/accept",
   "/api/health",
+  // The brand mark and favicon, shown on every logged-out and claim/portal page.
+  "/logo.png",
 ]);
 
 function isPublic(pathname: string): boolean {

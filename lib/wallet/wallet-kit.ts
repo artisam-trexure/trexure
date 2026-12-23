@@ -7,6 +7,7 @@
  * private key ever reaches our servers — wallets sign client-side; here we only
  * read the connected public address.
  */
+import { withLocalIcons } from "./wallet-icons";
 
 /** A user-facing error from the connect flow (cancelled / no wallet / load failure). */
 export class WalletError extends Error {
@@ -49,7 +50,7 @@ export async function connectWallet(): Promise<string> {
   }
 
   if (!initialized) {
-    StellarWalletsKit.init({ network: Networks.TESTNET, modules: defaultModules() });
+    StellarWalletsKit.init({ network: Networks.TESTNET, modules: withLocalIcons(defaultModules()) });
     initialized = true;
   }
 

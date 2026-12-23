@@ -3576,3 +3576,7 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **`zk/scripts/verifier-evidence.mjs`**: sends a normal payment, a repeated intent and an unauthorized call as real transactions and fails if any outcome differs. Results and links are in `docs/instawards/week-1-evidence.md`.
 - **Checked against the new contract**: the app's `buildAndSubmitPrivatePayment` and event decoding, its 409 on a repeat, and `pnpm zk:demo` (valid proof accepted, tampered one rejected).
 - **Deploy order**: the live app still uses the previous contract. Set `ZK_CONTRACT_ID` to the new id on `web` and `worker` **together with** promoting this code to `staging`: the old app cannot call the new contract, nor the new app the old one. Rolling back needs both the old id and the old app version.
+
+## [Fix] Wallet logos in the claim picker, and the Trexure logo when logged out
+- **Wallet logos**: the CSP (`img-src 'self' data:`) blocked the wallet kit's third-party images. `GET /api/claim/wallet-icons/[id]` now serves them from our origin; the CSP is unchanged. The URL comes from a fixed list (`lib/wallet/wallet-icons.ts`), only PNGs up to 200 KB pass, and results are cached for a day. A new wallet in the kit needs a line in that list.
+- **Trexure logo**: middleware redirected `/logo.png` to `/login` without a workspace session, so the logo and favicon were broken on login, claim and portal pages. It is now public.

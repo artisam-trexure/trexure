@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const h = vi.hoisted(() => ({ init: vi.fn(), authModal: vi.fn(), defaultModules: vi.fn(() => []) }));
+const h = vi.hoisted(() => ({ init: vi.fn(), authModal: vi.fn(), defaultModules: vi.fn() }));
 vi.mock("@creit.tech/stellar-wallets-kit", () => ({
   StellarWalletsKit: { init: h.init, authModal: h.authModal },
   Networks: { TESTNET: "Test SDF Network ; September 2015", PUBLIC: "Public Global Stellar Network ; September 2015" },
@@ -15,7 +15,10 @@ const G = "GBPYEFD2VOGWR7HFLXDL7GF423KJ56VUFJT6HW5XWXPMMDKITBIGYCFW";
 beforeEach(() => {
   h.init.mockReset();
   h.authModal.mockReset();
-  h.defaultModules.mockReset().mockReturnValue([]);
+  h.defaultModules.mockReset().mockReturnValue([
+    { productId: "lobstr", productIcon: "https://stellar.creit.tech/wallet-icons/lobstr.png" },
+    { productId: "dcent", productIcon: "data:image/png;base64,AA" },
+  ]);
 });
 
 describe("connectWallet (#185)", () => {
@@ -24,7 +27,11 @@ describe("connectWallet (#185)", () => {
     h.authModal.mockResolvedValue({ address: G });
     expect(await connectWallet()).toBe(G);
     expect(h.init).toHaveBeenCalledWith(expect.objectContaining({ network: "Test SDF Network ; September 2015" }));
-    expect(h.defaultModules).toHaveBeenCalled();
+    // Logos come from our own origin (the CSP blocks others); inline ones are kept.
+    expect(h.init.mock.calls[0]![0].modules).toEqual([
+      { productId: "lobstr", productIcon: "/api/claim/wallet-icons/lobstr" },
+      { productId: "dcent", productIcon: "data:image/png;base64,AA" },
+    ]);
     expect(h.authModal).toHaveBeenCalledOnce();
   });
 
