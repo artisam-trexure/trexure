@@ -6,6 +6,7 @@ import path from "node:path";
 import { rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 
 import { env } from "@/lib/env";
+import { AppError } from "@/lib/http/problem";
 import { PoolMerkleTree, POOL_TREE_CAPACITY } from "./tree";
 
 /**
@@ -33,10 +34,32 @@ export function poolContractId(): string {
 const server = (): rpc.Server =>
   new rpc.Server(env.STELLAR_RPC_URL, { allowHttp: env.STELLAR_RPC_URL.startsWith("http://") });
 
-/** Ordered deposit commitments (by leaf index) currently in the pool. */
+/** How many deposits the contract holds: its own counter, which never expires. */
+async function onchainDepositCount(srv: rpc.Server): Promise<number> {
+  const entry = await srv.getContractData(poolContractId(), xdr.ScVal.scvLedgerKeyContractInstance());
+  const storage = entry.val.contractData().val().instance().storage() ?? [];
+  const next = storage.find((e) => {
+    const key: unknown = scValToNative(e.key());
+    return Array.isArray(key) && key[0] === "NextIndex";
+  });
+  if (!next) throw new Error("the pool contract has no NextIndex; is it initialized?");
+  return Number(scValToNative(next.val()));
+}
+
+/**
+ * Ordered deposit commitments (by leaf index) currently in the pool.
+ *
+ * Throws a 503 when the RPC no longer has every deposit event (it keeps about 7
+ * days). A tree built from part of them has the wrong root: no claim would
+ * verify, and a new deposit could be made that nobody can withdraw.
+ */
 export async function syncPoolLeaves(): Promise<bigint[]> {
   const srv = server();
-  const latest = (await srv.getLatestLedger()).sequence;
+  // Read before the scan, so a deposit made meanwhile cannot look like a missing one.
+  const expected = await onchainDepositCount(srv);
+  // Not getLatestLedger(): it also decodes the ledger header, which fails when the
+  // network runs a newer protocol than the SDK knows. Only the number is needed.
+  const latest = (await srv.getHealth()).latestLedger;
   // Clamp to the RPC retention window; the deploy is recent for the demo pool.
   const startLedger = Math.max(poolDeploy().deployLedger, latest - 120_000);
   const filters = [
@@ -76,7 +99,15 @@ export async function syncPoolLeaves(): Promise<bigint[]> {
   // event repeats across pages, keeping leaves ordered by their tree index.
   const byIndex = new Map<number, bigint>();
   for (const r of rows) if (!byIndex.has(r.index)) byIndex.set(r.index, r.commitment);
-  return [...byIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+  const leaves = [...byIndex.entries()].sort((a, b) => a[0] - b[0]);
+  if (leaves.length < expected || leaves.some(([index], i) => index !== i)) {
+    throw new AppError(
+      503,
+      "Shielded pool unavailable",
+      `The pool holds ${expected} deposits, but the network's event history only has ${leaves.length} of them, so deposits and claims are paused. The pool must be redeployed or its deposits restored from a stored copy.`,
+    );
+  }
+  return leaves.map(([, c]) => c);
 }
 
 /** Build the off-chain Merkle mirror + return the ordered leaves. */

@@ -3594,3 +3594,8 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - Clears the last `pnpm audit` advisory (`cron-parser` 4, which BullMQ 5 needs). The audit now reports no known vulnerabilities.
 - **SPP reconcile schedule** (`lib/queue/index.ts`): BullMQ 6 removed repeatable jobs, so the 5-minute pass is now a job scheduler. Startup deletes the schedule BullMQ 5 left in Redis; otherwise the pass would run twice every 5 minutes.
 - **Hand-over tested on one Redis**: jobs queued by BullMQ 5 (immediate and delayed) run once under 6, retries with our custom backoff work, and going back to 5 still processes jobs queued by 6.
+
+## [Fix] Shielded pool sync on testnet's current protocol
+- **Crash**: `syncPoolLeaves` (`lib/pool/sync.ts`) used the SDK's `getLatestLedger()`, which also decodes the ledger header. SDK 15.1 cannot decode the header testnet now uses, so pool deposits, claims, batches and payroll on our own pool failed. It now takes the number from `getHealth()`. `zk/scripts/pool-demo.mjs` has the same change.
+- **Incomplete history**: the RPC keeps deposit events for about 7 days. With older ones gone, the off-chain tree has the wrong root: claims fail, and a new deposit could not be withdrawn. The sync now compares the events with the contract's own deposit counter and answers 503 "Shielded pool unavailable" if any are missing.
+- **Still open**: the current pool (`CCEQ6AY2…LKDH`) has 10 deposits and none of their events are left, so it stays unavailable until a new pool is deployed or deposits are kept in the database. The SPP rail is not affected.

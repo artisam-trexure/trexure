@@ -58,7 +58,7 @@ async function readRoot() {
 // of how many prior deposits exist. (Production would persist a DB mirror; event
 // sync is bounded by RPC retention.)
 async function syncLeaves() {
-  const latest = (await server.getLatestLedger()).sequence;
+  const latest = (await server.getHealth()).latestLedger; // getLatestLedger() also decodes the header; see lib/pool/sync.ts
   const startLedger = Math.max(deploy.deployLedger, latest - 120000);
   const res = await server.getEvents({
     startLedger,
