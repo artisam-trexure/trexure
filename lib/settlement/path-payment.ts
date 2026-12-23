@@ -88,7 +88,8 @@ export function toStroops(amount: string): bigint {
   return stroops;
 }
 
-const fromStroops = (s: bigint): string => `${s / STROOPS}.${(s % STROOPS).toString().padStart(7, "0")}`;
+/** Stroops → decimal string, 7 places. */
+export const fromStroops = (s: bigint): string => `${s / STROOPS}.${(s % STROOPS).toString().padStart(7, "0")}`;
 
 /** dest/send to 7 places, rounded down (never overstates what arrives). */
 export function impliedRate(sendAmount: string, destAmount: string): string {
