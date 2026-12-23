@@ -14,7 +14,8 @@ One Railway project, four services: `web`, `worker`, managed **Postgres 17**, ma
 ## Release step
 `web.preDeployCommand = pnpm release` runs `scripts/release.sh`:
 1. `pnpm db:deploy` (= `prisma migrate deploy`, NOT `migrate dev`).
-2. Guarded `pnpm db:seed` only when `RUN_SEED_ONCE=true`. Set it for the FIRST prod deploy, then delete the variable.
+2. `pnpm db:seed:statutory` on every deploy: loads the PH statutory schedules payroll needs (repeatable, touches nothing else).
+3. Guarded `pnpm db:seed` only when `RUN_SEED_ONCE=true`. Set it for the FIRST prod deploy, then delete the variable.
 
 ## Volume
 Mount a Railway Volume to the `web` service at `/data`. Receipt PDF exports are written through `lib/storage` to this volume's S3-compatible gateway. The `worker` does not need the volume (PDFs are exported on demand from `web`).

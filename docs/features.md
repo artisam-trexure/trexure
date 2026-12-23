@@ -3613,3 +3613,7 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **watch-onchain** now really retries up to `MAX_WATCH_ATTEMPTS`; the queue stopped at 5, so a payment without an event was never marked FAILED.
 - **Checked on testnet**: five payments and one pool payment submitted at the same moment were all applied, in 8 to 32 s.
 - **Not covered**: `lib/settlement/path-payment-send.ts` signs with the same account by default but nothing calls it yet; wrap it in `withSignerLock` when it is wired in. The SPP rail's own CLI submissions (off by default) are unchanged. Payments already stuck are not repaired.
+
+## [Fix] Payroll tax tables are loaded on every deploy
+- **Problem**: on the live app, previewing a payroll answered "No SSS rule set is on file for PH". The schedules were only loaded by the one-time demo seed, which had run there before payroll existed.
+- **Fix**: `scripts/release.sh` now runs `pnpm db:seed:statutory` (`prisma/seed-statutory.ts`) after the migrations. It loads only the four PH schedules and can be repeated safely. A new schedule added to `ph-rule-sets.ts` now reaches every environment with its deploy.
