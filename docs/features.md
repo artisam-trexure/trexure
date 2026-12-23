@@ -3598,4 +3598,10 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 ## [Fix] Shielded pool sync on testnet's current protocol
 - **Crash**: `syncPoolLeaves` (`lib/pool/sync.ts`) used the SDK's `getLatestLedger()`, which also decodes the ledger header. SDK 15.1 cannot decode the header testnet now uses, so pool deposits, claims, batches and payroll on our own pool failed. It now takes the number from `getHealth()`. `zk/scripts/pool-demo.mjs` has the same change.
 - **Incomplete history**: the RPC keeps deposit events for about 7 days. With older ones gone, the off-chain tree has the wrong root: claims fail, and a new deposit could not be withdrawn. The sync now compares the events with the contract's own deposit counter and answers 503 "Shielded pool unavailable" if any are missing.
-- **Still open**: the current pool (`CCEQ6AY2…LKDH`) has 10 deposits and none of their events are left, so it stays unavailable until a new pool is deployed or deposits are kept in the database. The SPP rail is not affected.
+- **Replaced pool**: `CCEQ6AY2…LKDH` had 10 deposits and none of their events were left, so it could not be used any more. The SPP rail is not affected.
+
+## [Ops] Fresh shielded pool on testnet (23 Dec 2026)
+- **New pool** `CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX`: same code (wasm `e60b7cd3…`), empty, 16 slots. Recorded in `zk/pool-deploy.json`; the `POOL_CONTRACT_ID` default in `lib/env.ts`, `.env.example` and the README follow it.
+- **Checked first on a throwaway pool**: a 10 XLM deposit, a claim to a new account and a refused second claim (`pnpm pool:demo`), so the new pool keeps all 16 slots.
+- **Deploy order**: set `POOL_CONTRACT_ID` on `web` and `worker` together with promoting this code. Claim links issued for the old pool do not work on the new one.
+- **Limits**: 16 payouts in total, and it becomes unavailable about 7 days after its first deposit, when the RPC drops that event. Keeping deposits in the database would remove the second limit.

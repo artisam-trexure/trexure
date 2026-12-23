@@ -323,18 +323,18 @@ address to browse it on [stellar.expert](https://stellar.expert).
 |---|---|---|---|---|
 | **Verifier / `shielded_transfer`** | [`CDIKKMLD…I25H`](https://stellar.expert/explorer/testnet/contract/CDIKKMLDGIFZQ4ZIQ674FHYTQ2PW6IQDGAGFIFZZUWEXAYZTLZ7PI25H) | Reconciliation rail — on-chain Groth16 (BLS12-381) proof verification + commitment recorder. The sender must authorize, and each intent is recorded once | `verify`, `shielded_transfer`, `is_recorded` | 🟢 Current — the contract this version of the app calls |
 | **Verifier (previous)** | [`CBCYXVZC…VTSG`](https://stellar.expert/explorer/testnet/contract/CBCYXVZCNMQEHLN6NN375KUK2IK54PF3XUB6FMZG2J26K7A4WH2ZVTSG) | Same role, without sender authorization or the repeated-intent check | `verify`, `shielded_transfer` | ⚪ Replaced on 2026-12-23; works only with app versions from before that change |
-| **ShieldedPool** (redeployed) | [`CCQRSDCM…JONM`](https://stellar.expert/explorer/testnet/contract/CCQRSDCM7D6WQE6LJNHH5ACZ5IQRI3BTLYCLOL3UBBVEZBRMKJUPJONM) | Shielded pool rail — Tornado-style depth-4 Merkle tree (16-leaf anonymity set) + nullifier set, in-contract Groth16, custodies native XLM | `initialize`, `deposit`, `withdraw`, `get_root`, `is_spent` | 🟢 Active when `ENABLE_POOL_RAIL=true` (app default `POOL_CONTRACT_ID`) |
+| **ShieldedPool** (redeployed) | [`CBBCE2VK…ETJX`](https://stellar.expert/explorer/testnet/contract/CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX) | Shielded pool rail — Tornado-style depth-4 Merkle tree (16-leaf anonymity set) + nullifier set, in-contract Groth16, custodies native XLM | `initialize`, `deposit`, `withdraw`, `get_root`, `is_spent` | 🟢 Active when `ENABLE_POOL_RAIL=true` (app default `POOL_CONTRACT_ID`) |
 | **Native XLM SAC** | [`CDLZFC3S…CYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) | Stellar Asset Contract for native XLM — the token the ShieldedPool deposits/withdraws | SEP-41 token interface | 🟢 Standard SAC (`tokenSac` in `zk/pool-deploy.json`) |
-| **ShieldedPool (original)** | [`CB5FU3DB…LZT4`](https://stellar.expert/explorer/testnet/contract/CB5FU3DBINAZXGT3KG3BIHXWA4SKN6VQUTJSBRBN4VHQBV2IIE7RLZT4) | First depth-4 pool deploy | `initialize`, `deposit`, `withdraw`, `get_root`, `is_spent` | ⚪ Superseded — filled to 16/16 leaves (`TreeFull`, Error #3); replaced by `CCQRSDCM…` on 2026-07-08 |
+| **ShieldedPool (original)** | [`CB5FU3DB…LZT4`](https://stellar.expert/explorer/testnet/contract/CB5FU3DBINAZXGT3KG3BIHXWA4SKN6VQUTJSBRBN4VHQBV2IIE7RLZT4) | First depth-4 pool deploy | `initialize`, `deposit`, `withdraw`, `get_root`, `is_spent` | ⚪ Superseded — filled to 16/16 leaves (`TreeFull`, Error #3); replaced on 2026-07-08 |
 
 **Deployment records** (source of truth): the verifier is pinned in [`zk/deploy.json`](zk/deploy.json)
 (wasm `797ffbf0…`, deployer `GA6N25U5…`); the pool is pinned in
-[`zk/pool-deploy.json`](zk/pool-deploy.json) (wasm `e60b7cd3…`, deploy ledger `3494736`,
-deploy tx [`cbe1aada…`](https://stellar.expert/explorer/testnet/tx/cbe1aada7c7ee76e3c065bd5e88b60b133a8af0e9744b9df9639018677142850),
-init tx [`94b0aeaa…`](https://stellar.expert/explorer/testnet/tx/94b0aeaa753f164721e91b33911e94d727c438edd53a85e1cab6326166ce301f)).
+[`zk/pool-deploy.json`](zk/pool-deploy.json) (wasm `e60b7cd3…`, deploy ledger `6400939`,
+deploy tx [`f488ef5c…`](https://stellar.expert/explorer/testnet/tx/f488ef5c215f640e02c3e7cacb69e1d3ccc128e3b521b34722a0cba3c5fd5ee4),
+init tx [`00e12495…`](https://stellar.expert/explorer/testnet/tx/00e1249504481f8c0bd661db162585b3d59c0e10f1a70cbff01c9b346d52b83a)).
 
 > **Which pool address is live?** The running app resolves the pool from `env.POOL_CONTRACT_ID`
-> (default [`CCQRSDCM…JONM`](https://stellar.expert/explorer/testnet/contract/CCQRSDCM7D6WQE6LJNHH5ACZ5IQRI3BTLYCLOL3UBBVEZBRMKJUPJONM)), matching `zk/pool-deploy.json`. Some demo docs and `.env.example`
+> (default [`CBBCE2VK…ETJX`](https://stellar.expert/explorer/testnet/contract/CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX)), matching `zk/pool-deploy.json`. Some demo docs
 > still reference the superseded [`CB5FU3DB…`](https://stellar.expert/explorer/testnet/contract/CB5FU3DBINAZXGT3KG3BIHXWA4SKN6VQUTJSBRBN4VHQBV2IIE7RLZT4) pool — prefer the deploy-JSON / env value.
 > All contracts are **demo-grade** (trusted setup, testnet only).
 

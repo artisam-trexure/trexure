@@ -12,7 +12,8 @@ vi.mock("@/lib/env", () => ({
 
 import { poolCapacity, syncPoolLeaves } from "./sync";
 
-const LATEST = 6_400_000;
+/** Far past any real deploy ledger, so the scan start does not depend on zk/pool-deploy.json. */
+const LATEST = 99_000_000;
 /** A `deposit` event: (commitment, leaf index, …). */
 const deposit = (commitment: number, index: number): { value: xdr.ScVal } => ({
   value: nativeToScVal([Buffer.alloc(32, commitment), index, Buffer.alloc(32)]),

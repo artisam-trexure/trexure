@@ -93,7 +93,7 @@ const EnvSchema = z.object({
   ENABLE_POOL_RAIL: boolFromString.default(false),
   // Deployed ShieldedPool contract (P5, #64). Defaults to the demo deployment
   // recorded in zk/pool-deploy.json; override per environment.
-  POOL_CONTRACT_ID: z.string().min(1).default("CCEQ6AY2L6WGTRRMQF73FTRWVGOXSDTNY6AMVRJLZRPYSQKWKFNALKDH"),
+  POOL_CONTRACT_ID: z.string().min(1).default("CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX"),
 
   // Stellar Private Payments rail (#266, spike #223). Master gate; defaults OFF.
   // When on, the app shells out to the `spp` CLI (JSON mode) as a single
