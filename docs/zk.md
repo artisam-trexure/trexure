@@ -88,13 +88,14 @@ that payment; ids are random 128-bit values, and the payment can be made again
 with a new one. The record's TTL is extended once, when it is created, to the
 network maximum (about 180 days on testnet). No funds move through this entrypoint.
 
-## Rebuild the verifier (optional)
+## Redeploy the verifier (testnet)
 ```bash
-cd zk/verifier && stellar contract build
-stellar contract deploy --wasm target/wasm32v1-none/release/groth16_verifier.wasm \
-  --source <funded-key> --network testnet
-# update zk/deploy.json + ZK_CONTRACT_ID
+node --env-file=.env zk/scripts/verifier-deploy.mjs     # build, upload, deploy, rewrite zk/deploy.json
+node --env-file=.env zk/scripts/verifier-evidence.mjs   # normal payment, refused repeat, refused unauthorized call
 ```
+Then switch `ZK_CONTRACT_ID` on `web` and `worker`. If the contract interface changed, do it together with the
+app version that needs it: the wrong pairing makes payment creation fail. `zk/deploy.json` keeps replaced
+contracts under `previous` for rollback.
 
 ## Honesty
 The circuit is intentionally minimal (knowledge-of-opening of a commitment) — the

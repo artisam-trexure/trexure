@@ -1,8 +1,8 @@
 {
   "network": "testnet",
   "networkPassphrase": "Test SDF Network ; September 2015",
-  "contractId": "CBCYXVZCNMQEHLN6NN375KUK2IK54PF3XUB6FMZG2J26K7A4WH2ZVTSG",
-  "wasmHash": "987b8f516cb389cd97d9fd0806f57993d36811b7c93a0dce10dadd07e5c5dc14",
+  "contractId": "CDIKKMLDGIFZQ4ZIQ674FHYTQ2PW6IQDGAGFIFZZUWEXAYZTLZ7PI25H",
+  "wasmHash": "797ffbf046283bd9eeefc284162b93e9b555dea5772da7a86555da9223992d6f",
   "rpcUrl": "https://soroban-testnet.stellar.org",
   "encoding": {
     "endianness": "big-endian",
@@ -13,6 +13,20 @@
   "deployer": "GA6N25U5KNP667K6B2HTZH3BQG6AKYNNYS3BWS4FHZ7IV2QWIBI3P6CQ",
   "entrypoints": [
     "verify",
-    "shielded_transfer"
+    "shielded_transfer",
+    "is_recorded"
+  ],
+  "uploadTx": "7f8d4f1cf8e5a7a2f8d39263452f1eabd984e7aea07835421b061cffd80927b4",
+  "deployTx": "f75277895d515da8549efb4010bdf9c9d120f5bdc8a1142f90cb5da662ea2b35",
+  "deployLedger": 6393040,
+  "previous": [
+    {
+      "contractId": "CBCYXVZCNMQEHLN6NN375KUK2IK54PF3XUB6FMZG2J26K7A4WH2ZVTSG",
+      "wasmHash": "987b8f516cb389cd97d9fd0806f57993d36811b7c93a0dce10dadd07e5c5dc14",
+      "entrypoints": [
+        "verify",
+        "shielded_transfer"
+      ]
+    }
   ]
 }
