@@ -5,14 +5,12 @@ import {
   Keypair,
   Contract,
   Address,
-  TransactionBuilder,
-  Networks,
-  BASE_FEE,
   nativeToScVal,
 } from "@stellar/stellar-sdk";
 
 import { env } from "../env";
 import { logger } from "../log";
+import { submitContractCall, TransactionOutcomeUnknownError } from "../stellar/submit";
 import { generateNote, serializeNote, type Note } from "./note";
 
 /** 32-byte big-endian commitment (the pool's `BytesN<32>` deposit leaf). */
@@ -60,7 +58,6 @@ export async function submitDeposit(args: {
   });
   const keypair = Keypair.fromSecret(args.fromSecret ?? env.STELLAR_SOURCE_SECRET);
   const from = keypair.publicKey();
-  const account = await server.getAccount(from);
 
   const operation = new Contract(poolContractId).call(
     "deposit",
@@ -69,29 +66,14 @@ export async function submitDeposit(args: {
     nativeToScVal(commitment, { type: "bytes" }),
   );
 
-  let tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-    .addOperation(operation)
-    .setTimeout(60)
-    .build();
-  tx = await server.prepareTransaction(tx); // authorizes the SAC transfer via sim
-  tx.sign(keypair);
-
-  const sent = await server.sendTransaction(tx);
-  if (sent.status === "ERROR") {
-    logger.error({ poolContractId, status: sent.status }, "pool deposit submission failed");
-    throw new Error(`ShieldedPool.deposit rejected (status=${sent.status})`);
-  }
-
-  let ledger = 0;
-  for (let i = 0; i < 30; i++) {
-    const got = await server.getTransaction(sent.hash);
-    if (got.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-      ledger = got.ledger ?? 0;
-      break;
-    }
-    if (got.status === "FAILED") throw new Error(`ShieldedPool.deposit ${sent.hash} failed on-chain`);
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  logger.info({ poolContractId, txHash: sent.hash, ledger }, "pool deposit submitted");
-  return { noteString, commitment, txHash: sent.hash, ledger };
+  const sent = await submitContractCall({ server, keypair, operation, label: "ShieldedPool.deposit" }).catch(
+    (err: unknown) => {
+      // The deposit may have landed, and the note is the only way to get it back:
+      // hand it over rather than lose it. Ledger 0 = not confirmed.
+      if (err instanceof TransactionOutcomeUnknownError) return { txHash: err.txHash, ledger: 0 };
+      throw err;
+    },
+  );
+  logger.info({ poolContractId, ...sent }, "pool deposit submitted");
+  return { noteString, commitment, ...sent };
 }

@@ -148,15 +148,18 @@ export async function topUpTenantIdentity(tenantId: string, amountXlm: string): 
   const row = await prisma.tenantSppIdentity.findUniqueOrThrow({ where: { tenantId }, select: { publicKey: true } });
   const source = Keypair.fromSecret(env.STELLAR_SOURCE_SECRET);
   const horizon = new Horizon.Server(env.STELLAR_HORIZON_URL);
-  const account = await horizon.loadAccount(source.publicKey());
   // Passphrase follows STELLAR_NETWORK — this is the documented mainnet funding path.
   const networkPassphrase = env.STELLAR_NETWORK === "testnet" ? Networks.TESTNET : Networks.PUBLIC;
-  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase })
-    .addOperation(Operation.payment({ destination: row.publicKey, asset: Asset.native(), amount: amountXlm }))
-    .setTimeout(60)
-    .build();
-  tx.sign(source);
-  const res = await horizon.submitTransaction(tx);
+  // Same account as every payment, so it takes its turn with them.
+  const { withSignerLock } = await import("@/lib/stellar/signer-lock");
+  const res = await withSignerLock(source.publicKey(), async () => {
+    const tx = new TransactionBuilder(await horizon.loadAccount(source.publicKey()), { fee: BASE_FEE, networkPassphrase })
+      .addOperation(Operation.payment({ destination: row.publicKey, asset: Asset.native(), amount: amountXlm }))
+      .setTimeout(60)
+      .build();
+    tx.sign(source);
+    return horizon.submitTransaction(tx);
+  });
   logger.info({ tenantId, amountXlm, txHash: res.hash }, "spp.identity.topped_up");
   return { txHash: res.hash };
 }

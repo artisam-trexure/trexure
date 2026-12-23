@@ -3,6 +3,7 @@ import "server-only";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { env } from "../env";
+import { MAX_WATCH_ATTEMPTS } from "./watch-attempts";
 
 /** Frozen job-name constants (see 0000-roadmap.md cross-phase contract). */
 export const QUEUE = {
@@ -29,7 +30,12 @@ const defaultJobOptions = {
 
 export const watchOnchainQueue: Queue<{ paymentId: string }> = new Queue<{ paymentId: string }>(
   QUEUE.WATCH_ONCHAIN,
-  { connection: redisConnection, defaultJobOptions },
+  {
+    connection: redisConnection,
+    // As many tries as the job counts to, or it never gets to mark a payment FAILED.
+    // "custom" = the worker's watchOnchainBackoff.
+    defaultJobOptions: { ...defaultJobOptions, attempts: MAX_WATCH_ATTEMPTS, backoff: { type: "custom" } },
+  },
 );
 
 export const reconcileQueue: Queue<{ paymentId: string }> = new Queue<{ paymentId: string }>(

@@ -3605,3 +3605,11 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Checked first on a throwaway pool**: a 10 XLM deposit, a claim to a new account and a refused second claim (`pnpm pool:demo`), so the new pool keeps all 16 slots.
 - **Deploy order**: set `POOL_CONTRACT_ID` on `web` and `worker` together with promoting this code. Claim links issued for the old pool do not work on the new one.
 - **Limits**: 16 payouts in total, and it becomes unavailable about 7 days after its first deposit, when the RPC drops that event. Keeping deposits in the database would remove the second limit.
+
+## [Fix] Payments made at the same moment no longer get stuck
+- **Problem**: every workspace's payments are signed by one platform account, and Stellar takes one waiting transaction per account. The others got `TRY_AGAIN_LATER`, which the code ignored: it polled for 30 s and then saved the payment as sent, with ledger 0. It stayed PENDING for good.
+- **One at a time** (`lib/stellar/signer-lock.ts`): submissions take turns through a Redis lock per signing account, across `web` and `worker`. Each takes about 5 s. After 60 s of waiting the caller gets 503 "Network busy" and nothing is sent.
+- **Only applied transactions count as sent** (`lib/stellar/submit.ts`): `TRY_AGAIN_LATER` sends the same signed transaction again (it can be applied at most once), a stale sequence number rebuilds it, and an expired transaction is a 503 "Not sent". Used by payments, pool deposits and pool claims. If a deposit's result cannot be confirmed, its note is still returned, because it is the only way to get the money back.
+- **watch-onchain** now really retries up to `MAX_WATCH_ATTEMPTS`; the queue stopped at 5, so a payment without an event was never marked FAILED.
+- **Checked on testnet**: five payments and one pool payment submitted at the same moment were all applied, in 8 to 32 s.
+- **Not covered**: `lib/settlement/path-payment-send.ts` signs with the same account by default but nothing calls it yet; wrap it in `withSignerLock` when it is wired in. The SPP rail's own CLI submissions (off by default) are unchanged. Payments already stuck are not repaired.

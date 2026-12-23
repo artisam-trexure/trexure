@@ -60,6 +60,8 @@ vi.mock("../../../lib/env", () => ({
     ZK_CONTRACT_ID: "CCONTRACTID",
   },
 }));
+// The lock itself is covered in lib/stellar/submit.test.ts.
+vi.mock("../../../lib/stellar/signer-lock", () => ({ withSignerLock: (_key: string, fn: () => unknown) => fn() }));
 vi.mock("../../../lib/log", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 
 beforeEach(() => {
@@ -102,6 +104,14 @@ describe("buildAndSubmitPrivatePayment", () => {
       intentId: "intent_1", amount: "1.00", sourceAsset: "USDC", commitment: "0xc0ffee",
     });
     expect(addMemo).not.toHaveBeenCalled();
+  });
+
+  it("never returns a transaction the network did not apply", async () => {
+    getTransaction.mockResolvedValue({ status: "NOT_FOUND", latestLedgerCloseTime: Math.floor(Date.now() / 1000) + 61 });
+    const { buildAndSubmitPrivatePayment } = await import("../../../lib/stellar/client");
+    await expect(
+      buildAndSubmitPrivatePayment({ intentId: "i", amount: "1", sourceAsset: "USDC", commitment: "0xc" }),
+    ).rejects.toMatchObject({ name: "TransactionNotAppliedError", status: 503 });
   });
 
   it("throws when the network rejects the submission", async () => {

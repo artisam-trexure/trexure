@@ -4,8 +4,10 @@ import { prisma } from "../../lib/db";
 import { env } from "../../lib/env";
 import { getContractEvents, operatorAddress } from "../../lib/stellar/client";
 import { reconcileQueue, QUEUE } from "../../lib/queue";
+import { MAX_WATCH_ATTEMPTS } from "../../lib/queue/watch-attempts";
 
-export const MAX_WATCH_ATTEMPTS = 10;
+export { MAX_WATCH_ATTEMPTS };
+
 export const MAX_BACKOFF_MS = 60_000;
 
 export function watchOnchainBackoff(attemptsMade: number): number {

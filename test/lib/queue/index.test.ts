@@ -30,6 +30,14 @@ describe("lib/queue", () => {
     expect(redisConnection).toBeDefined();
   });
 
+  it("retries watch-onchain as often as the job counts to before it gives up", async () => {
+    const { watchOnchainQueue } = await import("../../../lib/queue");
+    const { MAX_WATCH_ATTEMPTS } = await import("../../../lib/queue/watch-attempts");
+    expect((watchOnchainQueue as unknown as { opts: { defaultJobOptions: unknown } }).opts.defaultJobOptions).toMatchObject({
+      attempts: MAX_WATCH_ATTEMPTS, backoff: { type: "custom" },
+    });
+  });
+
   it("schedules one SPP reconcile pass and drops the one BullMQ 5 left behind", async () => {
     const { scheduleSppReconcile } = await import("../../../lib/queue");
     scheduler.getJobSchedulers.mockResolvedValue([{ key: "db9b05067b9e" }, { key: "spp-reconcile-unknown" }]);

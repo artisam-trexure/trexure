@@ -8,14 +8,12 @@ import {
   Keypair,
   Contract,
   Address,
-  TransactionBuilder,
-  Networks,
-  BASE_FEE,
   nativeToScVal,
 } from "@stellar/stellar-sdk";
 
 import { env } from "../env";
 import { logger } from "../log";
+import { submitContractCall } from "../stellar/submit";
 import type { Groth16Proof } from "../zk/groth16";
 import type { Note } from "./note";
 import { PoolMerkleTree } from "./tree";
@@ -89,7 +87,6 @@ export async function submitWithdraw(args: {
     allowHttp: env.STELLAR_RPC_URL.startsWith("http://"),
   });
   const keypair = Keypair.fromSecret(env.STELLAR_SOURCE_SECRET);
-  const account = await server.getAccount(keypair.publicKey());
 
   const bytes = (b: Buffer) => nativeToScVal(b, { type: "bytes" });
   const operation = new Contract(poolContractId).call(
@@ -104,29 +101,7 @@ export async function submitWithdraw(args: {
     nativeToScVal(encoded.amount, { type: "i128" }),
   );
 
-  let tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-    .addOperation(operation)
-    .setTimeout(60)
-    .build();
-  tx = await server.prepareTransaction(tx);
-  tx.sign(keypair);
-
-  const sent = await server.sendTransaction(tx);
-  if (sent.status === "ERROR") {
-    logger.error({ poolContractId, status: sent.status }, "pool withdraw submission failed");
-    throw new Error(`ShieldedPool.withdraw rejected (status=${sent.status})`);
-  }
-
-  let ledger = 0;
-  for (let i = 0; i < 30; i++) {
-    const got = await server.getTransaction(sent.hash);
-    if (got.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-      ledger = got.ledger ?? 0;
-      break;
-    }
-    if (got.status === "FAILED") throw new Error(`ShieldedPool.withdraw ${sent.hash} failed on-chain`);
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  logger.info({ poolContractId, txHash: sent.hash, ledger }, "pool withdraw submitted");
-  return { txHash: sent.hash, ledger };
+  const sent = await submitContractCall({ server, keypair, operation, label: "ShieldedPool.withdraw" });
+  logger.info({ poolContractId, ...sent }, "pool withdraw submitted");
+  return sent;
 }
