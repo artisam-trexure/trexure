@@ -197,7 +197,7 @@ Rules in full: `docs/migrations.md`. The essentials:
 
 `pnpm test` (Vitest) needs Postgres and Redis (`docker compose up -d`); the suite runs single-fork
 because integration tests share one database. CI (`quality` and `build` jobs) runs typecheck, lint,
-tests, build and the responsive check on every PR; the dependency audit runs only in the local `pnpm ci`
+tests, build and the responsive check on every PR, and the `contracts` job runs the `zk/verifier` tests and WASM build; the dependency audit runs only in the local `pnpm ci`
 script (§6).
 
 Minimum coverage that must stay green (mapped in `docs/ci/notes.md`):

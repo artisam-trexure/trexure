@@ -3556,3 +3556,9 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Seed** (`prisma/seed.ts`, `lib/demo/replay.ts`): the contract refuses the fixed sample intent id on a second on-chain seed, so `SEED_ONCHAIN=true` now gives the sample payment a new `intent_seed_demo_usd_php_…` id per run and updates the same row. Offline seeds keep the fixed id.
 - **Tests**: contract tests for the refused second call (typed error, no event), a different intent still recorded, `is_recorded` before/after, and the TTL extension; app tests for the error matcher and for `createPayment` not creating a row or retrying on a refusal.
 - **Deploy order**: this changes the contract the app calls. Promote to `staging` only together with the testnet deployment and `ZK_CONTRACT_ID` switch (#289), same as #285.
+
+## [Instawards W1 · D1] Contract tests in CI: unauthorized call, repeated intent, normal path — #288
+- **CI** (`.github/workflows/ci.yml`): new `contracts` job. Installs a pinned Rust toolchain with the `wasm32v1-none` target, caches cargo, runs `cargo test` in `zk/verifier` (default and `--features pool`) and builds the release WASM, so a broken contract or build fails the PR.
+- **Tests** (`zk/verifier/src/lib.rs`): the matrix now also covers a sender who authorized different arguments (refused) and a refused unauthorized call not using up the intent id; the no-authorization case also checks `is_recorded` stays false. Normal path, wrong signer, repeated intent and `is_recorded` before/after were added with #285 and #287.
+- **Mutation check** (local): removing `require_auth` fails 5 tests; removing the recorded-intent check fails 2.
+- **Setting to change by hand**: make "Contract tests & WASM build" a required check on `develop`, next to the existing ones.

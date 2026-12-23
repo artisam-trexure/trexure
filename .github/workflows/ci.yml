@@ -164,3 +164,39 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  # Soroban contracts (#288): the Rust in zk/verifier. Needs no Node, Postgres or Redis.
+  contracts:
+    name: Contract tests & WASM build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: zk/verifier
+    env:
+      RUST_TOOLCHAIN: "1.100.1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target wasm32v1-none
+          rustup default "$RUST_TOOLCHAIN"
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            zk/verifier/target
+          key: cargo-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('zk/verifier/Cargo.lock') }}
+
+      - name: Contract tests
+        run: cargo test --locked
+
+      - name: Contract tests (shielded pool feature)
+        run: cargo test --locked --features pool
+
+      - name: Build release WASM
+        run: cargo build --locked --release --target wasm32v1-none

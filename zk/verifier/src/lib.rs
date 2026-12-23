@@ -210,6 +210,47 @@ mod test {
         let res = client.try_shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
         assert!(res.is_err());
         assert_eq!(env.events().all().len(), 0);
+        assert!(!client.is_recorded(&a.intent));
+    }
+
+    #[test]
+    fn authorization_for_different_arguments_is_refused() {
+        let (env, contract_id, a) = setup();
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+
+        // `sender` signed for another commitment, so this call is not covered.
+        let signed = String::from_str(&env, "0xfeedface");
+        env.mock_auths(&[MockAuth {
+            address: &sender,
+            invoke: &MockAuthInvoke {
+                contract: &contract_id,
+                fn_name: "shielded_transfer",
+                args: (sender.clone(), a.intent.clone(), a.amount.clone(), a.asset.clone(), signed)
+                    .into_val(&env),
+                sub_invokes: &[],
+            },
+        }]);
+        let res = client.try_shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        assert!(res.is_err());
+        assert_eq!(env.events().all().len(), 0);
+        assert!(!client.is_recorded(&a.intent));
+    }
+
+    #[test]
+    fn a_refused_unauthorized_call_does_not_use_up_the_intent() {
+        let (env, contract_id, a) = setup();
+        let client = Groth16VerifierClient::new(&env, &contract_id);
+        let sender = Address::generate(&env);
+
+        let res = client.try_shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        assert!(res.is_err());
+
+        // The same intent can still be recorded once the sender authorizes it.
+        env.mock_all_auths();
+        client.shielded_transfer(&sender, &a.intent, &a.amount, &a.asset, &a.commitment);
+        assert_eq!(env.events().all().len(), 1);
+        assert!(client.is_recorded(&a.intent));
     }
 
     #[test]

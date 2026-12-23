@@ -10,7 +10,7 @@
 7. `pnpm build` — `next build` (stricter typecheck incl. `typedRoutes`)
 8. `pnpm audit --audit-level high` — 0 high/critical advisories
 
-> The CI workflow (added in Phase 0) runs the `quality` (typecheck/lint/test against postgres+redis) and `build` jobs on every PR to any base branch. Step 8 (`pnpm audit`) runs only in the local `pnpm ci` script; there is no `audit` job in the workflow.
+> The CI workflow (added in Phase 0) runs the `quality` (typecheck/lint/test against postgres+redis) and `build` jobs on every PR to any base branch, plus the `contracts` job (#288): `cargo test` in `zk/verifier` (default and `--features pool`) and the release WASM build for `wasm32v1-none`. Step 8 (`pnpm audit`) runs only in the local `pnpm ci` script; there is no `audit` job in the workflow.
 
 ## AGENT §8 minimum coverage (all present & green)
 - **Auth** — login success/failure, throttling, session lifecycle → `lib/auth/*.test.ts`, `app/api/auth/login/route.test.ts`.
