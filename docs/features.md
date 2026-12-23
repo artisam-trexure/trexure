@@ -3588,3 +3588,8 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **HR packages** (`lib/hr/employees.ts`): a compensation package now takes at most 50 items; the list had no limit.
 - **Visible change**: the wallet picker lists Freighter under its new name, **Varial**, and adds the wallets new in kit 2.8.0 (MetaMask, Scopuly, GHOSTSIG). The existing Freighter extension is detected through the same `@stellar/freighter-api`.
 - **vitest 5**: files run one at a time (`maxWorkers: 1`), as before. Constructor mocks must be `function`s, not arrow functions.
+
+## [Security] BullMQ 5 → 6
+- Clears the last `pnpm audit` advisory (`cron-parser` 4, which BullMQ 5 needs). The audit now reports no known vulnerabilities.
+- **SPP reconcile schedule** (`lib/queue/index.ts`): BullMQ 6 removed repeatable jobs, so the 5-minute pass is now a job scheduler. Startup deletes the schedule BullMQ 5 left in Redis; otherwise the pass would run twice every 5 minutes.
+- **Hand-over tested on one Redis**: jobs queued by BullMQ 5 (immediate and delayed) run once under 6, retries with our custom backoff work, and going back to 5 still processes jobs queued by 6.

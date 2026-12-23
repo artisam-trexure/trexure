@@ -42,8 +42,18 @@ export const sppReconcileQueue: Queue<Record<string, never>> = new Queue<Record<
   { connection: redisConnection, defaultJobOptions: { ...defaultJobOptions, attempts: 1 } },
 );
 
-/** Every 5 minutes (BullMQ repeatable; idempotent — re-adding the same key is a no-op). */
+/** Every 5 minutes (a BullMQ job scheduler; upserting the same id again is safe). */
 export const SPP_RECONCILE_EVERY_MS = 5 * 60 * 1000;
+const SPP_RECONCILE_SCHEDULER_ID = "spp-reconcile-unknown";
 export async function scheduleSppReconcile(): Promise<void> {
-  await sppReconcileQueue.add("pass", {}, { repeat: { every: SPP_RECONCILE_EVERY_MS }, jobId: "spp-reconcile-unknown" });
+  // BullMQ 5's repeatable for this job survives in Redis under a hashed key and
+  // would keep running next to this one, so drop every other schedule first.
+  for (const s of await sppReconcileQueue.getJobSchedulers()) {
+    if (s.key !== SPP_RECONCILE_SCHEDULER_ID) await sppReconcileQueue.removeJobScheduler(s.key);
+  }
+  await sppReconcileQueue.upsertJobScheduler(
+    SPP_RECONCILE_SCHEDULER_ID,
+    { every: SPP_RECONCILE_EVERY_MS },
+    { name: "pass" },
+  );
 }
