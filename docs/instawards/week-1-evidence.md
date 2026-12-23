@@ -45,4 +45,6 @@ Produced by `zk/scripts/verifier-evidence.mjs`. Each is a real transaction.
 The app's own payment code was also run against this contract from a development machine:
 [`43ca7f4d…cd59`](https://stellar.expert/explorer/testnet/tx/43ca7f4d54ce737c18064bb4b652f2462cb4e3a95557626aa69d2e2d9852cd59).
 
-**Pending:** a payment through this contract from the live testnet app, once it is switched over.
+The live testnet app was switched to this contract on 23 Dec 2026. A 10.00 USDC → PHP payment created there was
+recorded in [`af69e890…67ca`](https://stellar.expert/explorer/testnet/tx/af69e8908892a024f6a2b45ca02258a894e412a4455e2eb68792652a0f5a67ca) (ledger 6400741) and then settled
+in the app. The PHP payout is simulated.
