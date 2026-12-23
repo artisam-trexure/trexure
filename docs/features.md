@@ -3580,3 +3580,11 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 ## [Fix] Wallet logos in the claim picker, and the Trexure logo when logged out
 - **Wallet logos**: the CSP (`img-src 'self' data:`) blocked the wallet kit's third-party images. `GET /api/claim/wallet-icons/[id]` now serves them from our origin; the CSP is unchanged. The URL comes from a fixed list (`lib/wallet/wallet-icons.ts`), only PNGs up to 200 KB pass, and results are cached for a day. A new wallet in the kit needs a line in that list.
 - **Trexure logo**: middleware redirected `/logo.png` to `/login` without a workspace session, so the logo and favicon were broken on login, claim and portal pages. It is now public.
+
+## [Security] Dependency updates: Next.js, Stellar SDK dependencies, wallet kit
+- **Audit result**: `pnpm audit` goes from 10 critical / 92 high / 98 moderate / 13 low to 0 / 0 / 1 / 0 (`cron-parser`, inside BullMQ 5). Next.js 16.2.9 → 16.5.3, zod 4.4.3 → 4.6.7, axios → 1.23.0, sharp → 0.35.6, vitest 3 → 5.
+- **Why now**: two Next.js denial-of-service advisories apply to any app with server actions, which the public login and signup pages use.
+- **Overrides** (`pnpm.overrides`): `toml`, `effect`, `mysql2`, `es-toolkit`, `semver` 7 and the wallet kit's own `zod` are pinned to patched versions, because the packages that bring them in have not updated yet. Drop each one when its parent does. The HOT wallet SDK (NEAR and Solana code, about 130 packages) is removed from the wallet kit: our picker never loads that wallet, and it brought in `elliptic`, `uuid` 8 and `stream-json`. Offering HOT wallet later means removing that override.
+- **HR packages** (`lib/hr/employees.ts`): a compensation package now takes at most 50 items; the list had no limit.
+- **Visible change**: the wallet picker lists Freighter under its new name, **Varial**, and adds the wallets new in kit 2.8.0 (MetaMask, Scopuly, GHOSTSIG). The existing Freighter extension is detected through the same `@stellar/freighter-api`.
+- **vitest 5**: files run one at a time (`maxWorkers: 1`), as before. Constructor mocks must be `function`s, not arrow functions.

@@ -31,15 +31,15 @@ vi.mock("@stellar/stellar-sdk", () => {
   }
   return {
     rpc: {
-      Server: vi.fn().mockImplementation(() => ({
-        getAccount, prepareTransaction, sendTransaction, getTransaction, getEvents,
-      })),
+      Server: vi.fn().mockImplementation(function () {
+        return { getAccount, prepareTransaction, sendTransaction, getTransaction, getEvents };
+      }),
       Api: { GetTransactionStatus: { SUCCESS: "SUCCESS" } },
     },
     Keypair: FakeKeypair,
     Contract: FakeContract,
     Address: FakeAddress,
-    TransactionBuilder: vi.fn().mockImplementation(() => new FakeTransactionBuilder()),
+    TransactionBuilder: vi.fn().mockImplementation(function () { return new FakeTransactionBuilder(); }),
     Networks: { TESTNET: "Test SDF Network ; September 2015" },
     Memo: { text: (t: string) => ({ _memo: t }) },
     BASE_FEE: "100",

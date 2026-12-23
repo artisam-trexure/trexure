@@ -20,8 +20,8 @@
 - **Crypto** — AES-256-GCM round-trip + tamper; view key never serialized → `lib/crypto/aes.test.ts`, `lib/crypto/viewkey.test.ts`, `tests/crypto/view-key-not-serialized.test.ts`.
 
 ## Notes
-- Integration tests share one Postgres/Redis; the suite runs single-fork (`pool: forks`, `singleFork: true`) so DB writes don't race. React component (`.tsx`) tests use a per-file `// @vitest-environment jsdom` docblock; node/DB suites stay on the node environment.
-- `pnpm.overrides` pins `axios ^1.16.0` (clears the transitive `@stellar/stellar-sdk` highs) and `ioredis 5.10.1` (BullMQ pins it exactly — direct dep must be deduped). Keep `next` patched.
+- Integration tests share one Postgres/Redis; the suite runs one file at a time (`pool: forks`, `maxWorkers: 1`) so DB writes don't race. React component (`.tsx`) tests use a per-file `// @vitest-environment jsdom` docblock; node/DB suites stay on the node environment.
+- `pnpm.overrides` pins `axios ^1.21.0` (clears the transitive `@stellar/stellar-sdk` highs) and `ioredis 5.10.1` (BullMQ pins it exactly — direct dep must be deduped). It also pins patched `underscore`, `toml`, `effect`, `mysql2`, `es-toolkit`, `semver` 7 and the wallet kit's `zod`, and removes the unused `@hot-wallet/sdk`; the dependency-update entry in `docs/features.md` says when each of the newer ones can go. Keep `next` patched.
 
 ## SPEC §15 Acceptance Checklist — coverage map (Phase 9 Task 8)
 Most items are proven by the automated suite; the rest were verified live during their phase or are deploy-time checks.

@@ -9,6 +9,7 @@ import {
   listEmployees,
   getEmployee,
   setPackage,
+  packageInput,
   type OnboardInput,
 } from "./employees";
 
@@ -87,6 +88,14 @@ describe("onboardEmployee", () => {
     await expect(
       onboardEmployee(TENANT, USER, onboardPayload({ email: "dup@acme.test" }), T1),
     ).rejects.toBeInstanceOf(AppError);
+  });
+});
+
+describe("packageInput", () => {
+  it("caps a package at 50 items", () => {
+    const items = (n: number) => Array.from({ length: n }, () => ({ type: "BONUS", label: "b", amount: "1", currency: "PHP" }));
+    expect(packageInput.safeParse({ items: items(50) }).success).toBe(true);
+    expect(packageInput.safeParse({ items: items(51) }).success).toBe(false);
   });
 });
 

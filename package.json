@@ -60,9 +60,16 @@
   },
   "pnpm": {
     "overrides": {
-      "axios": "^1.16.0",
+      "axios": "^1.21.0",
       "ioredis": "5.10.1",
-      "underscore": ">=1.13.8"
+      "underscore": ">=1.13.8",
+      "toml": "^5.0.1",
+      "effect": "^3.22.1",
+      "mysql2": "^3.25.0",
+      "es-toolkit": "^1.53.1",
+      "@reown/appkit-wallet>zod": "^4.6.6",
+      "semver@7": "^7.8.6",
+      "@creit.tech/stellar-wallets-kit>@hot-wallet/sdk": "-"
     },
     "onlyBuiltDependencies": [
       "ffmpeg-static"
@@ -89,6 +96,6 @@
     "tailwindcss": "^4.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "vitest": "^5.1.2"
   }
 }

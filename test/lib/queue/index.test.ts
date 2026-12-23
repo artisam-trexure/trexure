@@ -2,11 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 
 // Mock ioredis + bullmq so the test never opens a real connection.
 vi.mock("ioredis", () => {
-  const Redis = vi.fn().mockImplementation((url: string) => ({ __url: url, options: {} }));
+  const Redis = vi.fn().mockImplementation(function (url: string) { return { __url: url, options: {} }; });
   return { default: Redis, Redis };
 });
 vi.mock("bullmq", () => ({
-  Queue: vi.fn().mockImplementation((name: string, opts: unknown) => ({ name, opts })),
+  Queue: vi.fn().mockImplementation(function (name: string, opts: unknown) { return { name, opts }; }),
 }));
 vi.mock("../../../lib/env", () => ({ env: { REDIS_URL: "redis://localhost:6379" } }));
 

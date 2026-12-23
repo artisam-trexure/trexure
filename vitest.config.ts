@@ -11,7 +11,9 @@ export default defineConfig({
     env: { ENABLE_ANALYTICS: "false" },
     globals: false,
     pool: "forks",
-    poolOptions: { forks: { singleFork: true } },
+    // One file at a time: integration suites share one Postgres and Redis.
+    maxWorkers: 1,
+    fileParallelism: false,
     // Co-located unit tests (lib/**, app/**, middleware.test.ts) plus the
     // integration suites under test/ and tests/.
     include: ["**/*.test.ts", "**/*.test.tsx"],
