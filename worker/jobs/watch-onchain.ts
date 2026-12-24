@@ -2,7 +2,7 @@ import "server-only";
 import type { Job } from "bullmq";
 import { prisma } from "../../lib/db";
 import { env } from "../../lib/env";
-import { getContractEvents, operatorAddress } from "../../lib/stellar/client";
+import { getContractEvents, operatorAddress, recentStartLedger } from "../../lib/stellar/client";
 import { reconcileQueue, QUEUE } from "../../lib/queue";
 import { MAX_WATCH_ATTEMPTS } from "../../lib/queue/watch-attempts";
 
@@ -25,7 +25,8 @@ export async function processWatchOnchain(job: Job<{ paymentId: string }>): Prom
 
   const existing = payment.legs.find((l) => l.legType === "ONCHAIN");
   const contractId = existing?.contractId ?? env.ZK_CONTRACT_ID;
-  const startLedger = existing?.ledger ?? 0;
+  // No ledger: the submission was sent but not confirmed. The RPC refuses a start at 0.
+  const startLedger = existing?.ledger || (await recentStartLedger());
 
   const events = await getContractEvents({
     contractId,

@@ -33,7 +33,7 @@ export function custodyAddress(): string {
  */
 
 const STROOP = 10_000_000n;
-const explorerUrl = (txHash: string) => `https://stellar.expert/explorer/testnet/tx/${txHash}`;
+export const explorerUrl = (txHash: string) => `https://stellar.expert/explorer/testnet/tx/${txHash}`;
 
 /**
  * Convert a decimal-string XLM amount to whole stroops WITHOUT touching a JS

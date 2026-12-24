@@ -3617,3 +3617,10 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 ## [Fix] Payroll tax tables are loaded on every deploy
 - **Problem**: on the live app, previewing a payroll answered "No SSS rule set is on file for PH". The schedules were only loaded by the one-time demo seed, which had run there before payroll existed.
 - **Fix**: `scripts/release.sh` now runs `pnpm db:seed:statutory` (`prisma/seed-statutory.ts`) after the migrations. It loads only the four PH schedules and can be repeated safely. A new schedule added to `ph-rule-sets.ts` now reaches every environment with its deploy.
+
+## [Fix] Unconfirmed transactions are kept and picked up again
+
+- **Payments**: when the network could not say whether a payment's transaction was applied, the payment was dropped and its `Idempotency-Key` released, so a retry could record a second one. It is now saved as `PENDING` with the transaction hash, and `watch-onchain` confirms it or marks it `FAILED`.
+- **Claims** (`lib/receiver/claim.ts`): a pool withdraw with an unknown outcome leaves its hash on a `PENDING` on-chain leg. The next claim attempt looks it up. If it was applied, that payout is finished (never a second one, and never by the other method); if not, it withdraws again. Simultaneous attempts start one bank payout. A wallet claim that is never retried stays unsettled in the app, although the recipient has the money.
+- **Signer lock** (`lib/stellar/signer-lock.ts`): renewed while the work runs, so a slow submission cannot lose it. Path payments now take it too.
+- **Seed**: exits when done. With `SEED_ONCHAIN=true` the lock's Redis connection kept it, and the deploy running it, alive.

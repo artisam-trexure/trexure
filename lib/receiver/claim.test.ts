@@ -3,20 +3,24 @@ import { Keypair } from "@stellar/stellar-sdk";
 
 // Mock the network + ZK withdraw and the mock-anchor HTTP hop; the DB, reconcile
 // matcher, and receipt builder all run for real.
-const { createRailWithdraw, triggerMockPayout } = vi.hoisted(() => ({
+const { createRailWithdraw, triggerMockPayout, appliedInLedger } = vi.hoisted(() => ({
+  appliedInLedger: vi.fn(),
   createRailWithdraw: vi.fn(),
   triggerMockPayout: vi.fn(),
 }));
 vi.mock("@/lib/pool/service", () => ({
   createRailWithdraw,
+  explorerUrl: (hash: string) => `https://explorer.test/${hash}`,
   custodyAddress: () => "GCUSTODYTEST0000000000000000000000000000000000000000000",
 }));
+vi.mock("@/lib/stellar/client", () => ({ appliedInLedger }));
 vi.mock("@/lib/anchor/mock", () => ({ triggerMockPayout }));
 
 import { prisma } from "@/lib/db";
 import { submitClaim } from "@/lib/receiver/claim";
 import { generateNote, serializeNote } from "@/lib/pool/note";
 import { AppError } from "@/lib/http/problem";
+import { TransactionOutcomeUnknownError } from "@/lib/stellar/submit";
 
 const TENANT = "test_tenant_claim_p4";
 const USER = "test_user_claim_p4";
@@ -67,6 +71,7 @@ async function seed() {
 }
 
 beforeEach(async () => {
+  appliedInLedger.mockReset();
   createRailWithdraw.mockReset().mockResolvedValue({
     txHash: "txwithdraw1",
     ledger: 99,
@@ -237,5 +242,76 @@ describe("bank claim (P5)", () => {
     expect(payment.status).toBe("FAILED");
     expect(payment.legs.find((l) => l.legType === "ONCHAIN")?.status).toBe("CONFIRMED");
     expect(createRailWithdraw).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a withdraw whose outcome was unknown", () => {
+  const WALLET = { method: "wallet" as const, address: G };
+  const claim = (payout: typeof WALLET | typeof BANK) => submitClaim({ receiverId }, { note: noteString, payout });
+  const load = () => prisma.payment.findUniqueOrThrow({ where: { id: paymentId }, include: { legs: true } });
+  /** First attempt: sent, never confirmed. */
+  async function unconfirmed(payout: typeof WALLET | typeof BANK) {
+    createRailWithdraw.mockRejectedValueOnce(new TransactionOutcomeUnknownError("txunknown"));
+    await expect(claim(payout)).rejects.toMatchObject({ status: 502, title: "Claim not confirmed yet" });
+    createRailWithdraw.mockClear();
+  }
+
+  it("keeps the hash and leaves the claim open", async () => {
+    await unconfirmed(BANK);
+    const p = await load();
+    expect(p).toMatchObject({ status: "PENDING", poolNullifierHash: null, payoutMethod: "POOL_BANK" });
+    expect(p.legs).toMatchObject([{ legType: "ONCHAIN", status: "PENDING", txHash: "txunknown", ledger: null }]);
+    expect(triggerMockPayout).not.toHaveBeenCalled();
+  });
+
+  it("settles from it on the next try when it was applied, without withdrawing again", async () => {
+    await unconfirmed(WALLET);
+    appliedInLedger.mockResolvedValue(321);
+    await expect(claim(WALLET)).resolves.toMatchObject({ method: "wallet", txHash: "txunknown" });
+    expect(createRailWithdraw).not.toHaveBeenCalled();
+    const p = await load();
+    expect(p.status).toBe("SETTLED");
+    expect(p.legs).toMatchObject([{ status: "CONFIRMED", txHash: "txunknown", ledger: 321 }]);
+  });
+
+  it("starts the bank payout exactly once, even for simultaneous retries", async () => {
+    await unconfirmed(BANK);
+    appliedInLedger.mockResolvedValue(321);
+    const results = await Promise.allSettled([claim(BANK), claim(BANK)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: { status: 409 } });
+    expect(createRailWithdraw).not.toHaveBeenCalled();
+    expect(triggerMockPayout).toHaveBeenCalledOnce();
+    expect((await load()).status).toBe("SETTLED");
+  });
+
+  it("never pays the bank when the wallet was already paid", async () => {
+    await unconfirmed(WALLET);
+    appliedInLedger.mockResolvedValue(321);
+    await expect(claim(BANK)).resolves.toMatchObject({ method: "wallet", txHash: "txunknown" });
+    expect(triggerMockPayout).not.toHaveBeenCalled();
+  });
+
+  it("does not settle as a wallet claim while the money is in custody", async () => {
+    await unconfirmed(BANK);
+    appliedInLedger.mockResolvedValue(321);
+    await expect(claim(WALLET)).rejects.toMatchObject({ status: 409 });
+    expect((await load()).status).toBe("PENDING");
+    expect(createRailWithdraw).not.toHaveBeenCalled();
+  });
+
+  it("withdraws again when it was not applied, by whichever method is now chosen", async () => {
+    await unconfirmed(BANK);
+    appliedInLedger.mockResolvedValue(null);
+    await expect(claim(WALLET)).resolves.toMatchObject({ method: "wallet", txHash: "txwithdraw1" });
+    expect(createRailWithdraw).toHaveBeenCalledOnce();
+    expect(await load()).toMatchObject({ status: "SETTLED", payoutMethod: "POOL_WALLET" });
+  });
+
+  it("does nothing while the network cannot be asked", async () => {
+    await unconfirmed(WALLET);
+    appliedInLedger.mockRejectedValue(new AppError(503, "Network unavailable"));
+    await expect(claim(WALLET)).rejects.toMatchObject({ status: 503 });
+    expect(createRailWithdraw).not.toHaveBeenCalled();
   });
 });

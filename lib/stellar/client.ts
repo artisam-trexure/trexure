@@ -11,6 +11,7 @@ import {
 import { env } from "../env";
 import { logger } from "../log";
 import { submitContractCall } from "./submit";
+import { AppError } from "../http/problem";
 import { IntentAlreadyRecordedError, isAlreadyRecordedError } from "./contract-errors";
 
 /** Shared Soroban RPC server (testnet). */
@@ -73,6 +74,27 @@ export async function buildAndSubmitPrivatePayment(args: {
 
   logger.info({ intentId: args.intentId, txHash, ledger }, "stellar private payment submitted");
   return { txHash, ledger, contractId };
+}
+
+/** About 11 hours of ledgers; one getEvents call scans at most about 10,000. */
+const RECENT_LEDGERS = 8_000;
+
+/** Where to start looking for a transaction that was sent recently, but in an unknown ledger. */
+export async function recentStartLedger(): Promise<number> {
+  const { latestLedger, oldestLedger } = await server.getHealth();
+  return Math.max(oldestLedger, latestLedger - RECENT_LEDGERS);
+}
+
+/**
+ * The ledger that applied `txHash`, or null when the network knows no successful
+ * transaction with that hash. Throws a 503 when the network cannot be asked.
+ */
+export async function appliedInLedger(txHash: string): Promise<number | null> {
+  const got = await server.getTransaction(txHash).catch((err: unknown) => {
+    logger.warn({ txHash, err }, "could not look the transaction up");
+    throw new AppError(503, "Network unavailable", "An earlier attempt could not be checked, so nothing was sent. Please try again in a minute.");
+  });
+  return got.status === "SUCCESS" ? got.ledger : null;
 }
 
 /**

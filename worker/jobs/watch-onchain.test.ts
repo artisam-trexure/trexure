@@ -37,6 +37,7 @@ vi.mock("../../lib/env", () => ({ env: { ZK_CONTRACT_ID: "C_ENV" } }));
 vi.mock("../../lib/stellar/client", () => ({
   getContractEvents: h.getContractEvents,
   operatorAddress: () => "GOPERATOR",
+  recentStartLedger: async () => 5000,
 }));
 vi.mock("../../lib/queue", () => ({
   QUEUE: { WATCH_ONCHAIN: "watch-onchain", RECONCILE: "reconcile" },
@@ -89,6 +90,14 @@ describe("processWatchOnchain", () => {
     h.getContractEvents.mockResolvedValue([{ txHash: "t", ledger: 1, proofHash: "p" }]);
     await processWatchOnchain(job(0));
     expect(h.getContractEvents).toHaveBeenCalledWith(expect.objectContaining({ topic: "intent_1" }));
+  });
+
+  it("searches recent ledgers when the submission was never confirmed", async () => {
+    h.store.legs.push({ paymentId: "p1", legType: "ONCHAIN", status: "PENDING", txHash: "tx_u", ledger: null, contractId: "C" });
+    h.getContractEvents.mockResolvedValue([{ txHash: "tx_u", ledger: 5100, proofHash: "p" }]);
+    await processWatchOnchain(job());
+    expect(h.getContractEvents).toHaveBeenCalledWith(expect.objectContaining({ startLedger: 5000 }));
+    expect(h.store.legs[0]).toMatchObject({ status: "CONFIRMED", ledger: 5100 });
   });
 
   it("no event + attempts remaining: throws to trigger backoff", async () => {

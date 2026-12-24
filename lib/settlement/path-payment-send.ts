@@ -12,6 +12,9 @@
  * have been applied, so it is looked up by hash; if that does not settle it,
  * `PathPaymentOutcomeUnknownError` carries the hash and callers must not pay again
  * before checking it.
+ *
+ * Payments from one source take turns with everything else that account signs
+ * (see lib/stellar/signer-lock.ts), so this needs Redis.
  */
 import {
   Account,
@@ -177,80 +180,83 @@ export async function sendPathPaymentStrictSend(
   const base = (opts.horizonUrl ?? (await import("../env")).env.STELLAR_HORIZON_URL).replace(/\/$/, "");
   const fetchImpl = opts.fetchImpl ?? fetch;
 
-  const account = await request(fetchImpl, `${base}/accounts/${source.publicKey()}`);
-  const sequence = account?.body?.sequence;
-  if (account?.status === 404) throw new PathPaymentRejectedError("source account not found");
-  if (account?.status !== 200 || typeof sequence !== "string") {
-    throw new PathPaymentRejectedError("could not load the source account from Horizon");
-  }
-  // Checked here because the network does not report it reliably: for XLM the
-  // transaction is held back (TRY_AGAIN_LATER) and Horizon answers 504, which
-  // would look like an unknown outcome. An issuer can always send its own asset.
-  const isIssuer = sendAsset.type !== "native" && sendAsset.issuer === source.publicKey();
-  if (!isIssuer && spendable(account.body!, sendAsset) < toStroops(sendAmount)) {
-    throw new UnderfundedError(source.publicKey(), sendAsset, sendAmount);
-  }
-
-  const tx = new TransactionBuilder(new Account(source.publicKey(), sequence), {
-    fee: BASE_FEE,
-    networkPassphrase: Networks.TESTNET,
-  })
-    .addOperation(
-      Operation.pathPaymentStrictSend({
-        sendAsset: toSdkAsset(sendAsset),
-        sendAmount,
-        destination: args.destination,
-        destAsset: toSdkAsset(destAsset),
-        destMin,
-        path: (args.path ?? []).map(toSdkAsset),
-      }),
-    )
-    .setTimeout(TX_VALID_SECONDS)
-    .build();
-  tx.sign(source);
-  const txHash = tx.hash().toString("hex");
-
-  const settle = (resultXdr: string, ledger: unknown): PathPaymentResult => {
-    const outcome = decodeResult(resultXdr);
-    if ("received" in outcome) {
-      return { txHash, ledger: Number(ledger), sentAmount: sendAmount, receivedAmount: outcome.received };
+  const { withSignerLock } = await import("../stellar/signer-lock");
+  return withSignerLock(source.publicKey(), async () => {
+    const account = await request(fetchImpl, `${base}/accounts/${source.publicKey()}`);
+    const sequence = account?.body?.sequence;
+    if (account?.status === 404) throw new PathPaymentRejectedError("source account not found");
+    if (account?.status !== 200 || typeof sequence !== "string") {
+      throw new PathPaymentRejectedError("could not load the source account from Horizon");
     }
-    switch (outcome.code) {
-      case "pathPaymentStrictSendTooFewOffers":
-        throw new NoPathError(sendAsset, destAsset, sendAmount, "strict-send");
-      case "pathPaymentStrictSendUnderfunded":
-      case "txInsufficientBalance":
-        throw new UnderfundedError(source.publicKey(), sendAsset, sendAmount);
-      case "pathPaymentStrictSendUnderDestmin":
-        throw new UnderDestMinError(destAsset, destMin);
-      default:
-        throw new PathPaymentRejectedError(outcome.code);
+    // Checked here because the network does not report it reliably: for XLM the
+    // transaction is held back (TRY_AGAIN_LATER) and Horizon answers 504, which
+    // would look like an unknown outcome. An issuer can always send its own asset.
+    const isIssuer = sendAsset.type !== "native" && sendAsset.issuer === source.publicKey();
+    if (!isIssuer && spendable(account.body!, sendAsset) < toStroops(sendAmount)) {
+      throw new UnderfundedError(source.publicKey(), sendAsset, sendAmount);
     }
-  };
 
-  const sent = await request(fetchImpl, `${base}/transactions`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: new URLSearchParams({ tx: tx.toXDR() }).toString(),
+    const tx = new TransactionBuilder(new Account(source.publicKey(), sequence), {
+      fee: BASE_FEE,
+      networkPassphrase: Networks.TESTNET,
+    })
+      .addOperation(
+        Operation.pathPaymentStrictSend({
+          sendAsset: toSdkAsset(sendAsset),
+          sendAmount,
+          destination: args.destination,
+          destAsset: toSdkAsset(destAsset),
+          destMin,
+          path: (args.path ?? []).map(toSdkAsset),
+        }),
+      )
+      .setTimeout(TX_VALID_SECONDS)
+      .build();
+    tx.sign(source);
+    const txHash = tx.hash().toString("hex");
+
+    const settle = (resultXdr: string, ledger: unknown): PathPaymentResult => {
+      const outcome = decodeResult(resultXdr);
+      if ("received" in outcome) {
+        return { txHash, ledger: Number(ledger), sentAmount: sendAmount, receivedAmount: outcome.received };
+      }
+      switch (outcome.code) {
+        case "pathPaymentStrictSendTooFewOffers":
+          throw new NoPathError(sendAsset, destAsset, sendAmount, "strict-send");
+        case "pathPaymentStrictSendUnderfunded":
+        case "txInsufficientBalance":
+          throw new UnderfundedError(source.publicKey(), sendAsset, sendAmount);
+        case "pathPaymentStrictSendUnderDestmin":
+          throw new UnderDestMinError(destAsset, destMin);
+        default:
+          throw new PathPaymentRejectedError(outcome.code);
+      }
+    };
+
+    const sent = await request(fetchImpl, `${base}/transactions`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: new URLSearchParams({ tx: tx.toXDR() }).toString(),
+    });
+    if (sent?.status === 200 && typeof sent.body?.result_xdr === "string") {
+      return settle(sent.body.result_xdr, sent.body.ledger);
+    }
+    // 408 is a timeout, so like a 5xx it says nothing about the outcome.
+    if (sent && sent.status >= 400 && sent.status < 500 && sent.status !== 408) {
+      const resultXdr = sent.body?.extras?.result_xdr;
+      if (typeof resultXdr === "string") return settle(resultXdr, null);
+      throw new PathPaymentRejectedError(String(sent.body?.title ?? `Horizon answered ${sent.status}`));
+    }
+
+    // Until the validity has passed, "not found" does not mean "will not be applied".
+    const lookUntil = (Number(tx.timeBounds!.maxTime) + LOOKUP_MARGIN_SECONDS) * 1000;
+    do {
+      await new Promise((r) => setTimeout(r, opts.pollIntervalMs ?? 3_000));
+      const found = await request(fetchImpl, `${base}/transactions/${txHash}`);
+      if (found?.status === 200 && typeof found.body?.result_xdr === "string") {
+        return settle(found.body.result_xdr, found.body.ledger);
+      }
+    } while (Date.now() < lookUntil);
+    throw new PathPaymentOutcomeUnknownError(txHash);
   });
-  if (sent?.status === 200 && typeof sent.body?.result_xdr === "string") {
-    return settle(sent.body.result_xdr, sent.body.ledger);
-  }
-  // 408 is a timeout, so like a 5xx it says nothing about the outcome.
-  if (sent && sent.status >= 400 && sent.status < 500 && sent.status !== 408) {
-    const resultXdr = sent.body?.extras?.result_xdr;
-    if (typeof resultXdr === "string") return settle(resultXdr, null);
-    throw new PathPaymentRejectedError(String(sent.body?.title ?? `Horizon answered ${sent.status}`));
-  }
-
-  // Until the validity has passed, "not found" does not mean "will not be applied".
-  const lookUntil = (Number(tx.timeBounds!.maxTime) + LOOKUP_MARGIN_SECONDS) * 1000;
-  do {
-    await new Promise((r) => setTimeout(r, opts.pollIntervalMs ?? 3_000));
-    const found = await request(fetchImpl, `${base}/transactions/${txHash}`);
-    if (found?.status === 200 && typeof found.body?.result_xdr === "string") {
-      return settle(found.body.result_xdr, found.body.ledger);
-    }
-  } while (Date.now() < lookUntil);
-  throw new PathPaymentOutcomeUnknownError(txHash);
 }

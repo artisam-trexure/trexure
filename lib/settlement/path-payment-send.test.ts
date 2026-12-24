@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { Keypair, Networks, TransactionBuilder, xdr, type Operation, type Transaction } from "@stellar/stellar-sdk";
+
+const withSignerLock = vi.hoisted(() => vi.fn((_key: string, fn: () => Promise<unknown>) => fn()));
+vi.mock("../stellar/signer-lock", () => ({ withSignerLock }));
+
 import { NoPathError } from "./path-payment";
 import {
   PathPaymentOutcomeUnknownError,
@@ -213,4 +217,12 @@ describe("unclear submissions (#290)", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("reads the sequence number and sends only while it holds the source account's lock", async () => {
+  withSignerLock.mockClear().mockRejectedValueOnce(new Error("busy"));
+  const fetchImpl = horizon({ status: 200, body: {} });
+  await expect(send(fetchImpl)).rejects.toThrow("busy");
+  expect(withSignerLock).toHaveBeenCalledWith(source.publicKey(), expect.any(Function));
+  expect(fetchImpl).not.toHaveBeenCalled();
 });

@@ -13,10 +13,16 @@ import { logger } from "../log";
  * and `worker` are separate processes.
  */
 const WAIT_MS = 60_000;
-/** Outlives the longest submission (60 s validity plus lookups), so a crashed holder cannot overlap. */
+/**
+ * Renewed while the work runs, so it only runs out when the holder crashed.
+ * By then (at least 90 s later) the holder's last transaction, valid for 60 s,
+ * can no longer be applied.
+ */
 const TTL_MS = 120_000;
+const RENEW_MS = 30_000;
 const RETRY_MS = 250;
 
+const RENEW = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) end return 0`;
 const RELEASE = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) end return 0`;
 
 /** The signing account stayed busy; nothing was sent. */
@@ -40,9 +46,15 @@ export async function withSignerLock<T>(
     if (Date.now() >= giveUpAt) throw new SignerBusyError();
     await new Promise((r) => setTimeout(r, opts.retryMs ?? RETRY_MS));
   }
+  const renewal = setInterval(() => {
+    redis.eval(RENEW, 1, key, token, TTL_MS).catch((err: unknown) => {
+      logger.warn({ err }, "could not renew the signer lock");
+    });
+  }, RENEW_MS);
   try {
     return await fn();
   } finally {
+    clearInterval(renewal);
     // Only our own lock: after a TTL expiry someone else may hold it.
     await redis.eval(RELEASE, 1, key, token).catch((err: unknown) => {
       logger.warn({ err }, "could not release the signer lock; it expires by itself");

@@ -28,12 +28,13 @@ vi.mock("@/lib/queue", () => ({
   reconcileQueue: { add: vi.fn() },
 }));
 vi.mock("@/lib/fx", () => ({ quoteTargetAmount: () => "84000.00" }));
-vi.mock("@/lib/env", () => ({ env: { ENABLE_YIELD: false } }));
+vi.mock("@/lib/env", () => ({ env: { ENABLE_YIELD: false, ZK_CONTRACT_ID: "CENV" } }));
 vi.mock("@/lib/yield/sweep", () => ({ sweepIn: vi.fn() }));
 vi.mock("@/lib/log", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 import { createPayment } from "./service";
 import { IntentAlreadyRecordedError } from "../stellar/contract-errors";
+import { TransactionNotAppliedError, TransactionOutcomeUnknownError } from "../stellar/submit";
 
 const input = {
   recipientRef: "Acme Inc",
@@ -68,5 +69,24 @@ describe("createPayment — contract refusal (#287)", () => {
     expect(h.submit).toHaveBeenCalledTimes(1);
     expect(h.paymentCreate).toHaveBeenCalledTimes(1);
     expect(h.queueAdd).toHaveBeenCalledWith("watch-onchain", { paymentId: "pay_1" });
+  });
+});
+
+describe("createPayment — unconfirmed submission", () => {
+  it("keeps a payment that may have been applied, and hands it to the watcher", async () => {
+    h.submit.mockRejectedValue(new TransactionOutcomeUnknownError("txunknown"));
+    h.paymentCreate.mockResolvedValue({ id: "pay_1", status: "PENDING" });
+
+    await expect(createPayment("t1", input)).resolves.toMatchObject({ id: "pay_1", status: "PENDING" });
+    expect(h.paymentCreate.mock.calls[0]![0].data.legs.create).toEqual({
+      legType: "ONCHAIN", status: "PENDING", txHash: "txunknown", ledger: null, contractId: "CENV",
+    });
+    expect(h.queueAdd).toHaveBeenCalledWith("watch-onchain", { paymentId: "pay_1" });
+  });
+
+  it("creates nothing when the transaction was certainly not applied", async () => {
+    h.submit.mockRejectedValue(new TransactionNotAppliedError("txexpired"));
+    await expect(createPayment("t1", input)).rejects.toMatchObject({ status: 503 });
+    expect(h.paymentCreate).not.toHaveBeenCalled();
   });
 });

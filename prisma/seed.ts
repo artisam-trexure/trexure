@@ -621,7 +621,12 @@ async function seedRichDemo(ctx: { tenantId: string; adminUserId: string; viewKe
 }
 
 main()
-  .then(() => prisma.$disconnect())
+  .then(async () => {
+    await prisma.$disconnect();
+    // An on-chain seed opens a Redis connection (the signer lock), which would
+    // keep this process, and the deploy that runs it, alive forever.
+    process.exit(0);
+  })
   .catch(async (e) => {
     await prisma.$disconnect();
     console.error(e);

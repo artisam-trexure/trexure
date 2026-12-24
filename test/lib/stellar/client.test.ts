@@ -5,6 +5,7 @@ const sendTransaction = vi.fn();
 const getTransaction = vi.fn();
 const getEvents = vi.fn();
 const getAccount = vi.fn();
+const getHealth = vi.fn();
 const prepareTransaction = vi.fn(async (tx: unknown) => tx);
 const addMemo = vi.fn();
 const contractCall = vi.fn((..._args: unknown[]) => ({ _op: "invoke" }));
@@ -32,7 +33,7 @@ vi.mock("@stellar/stellar-sdk", () => {
   return {
     rpc: {
       Server: vi.fn().mockImplementation(function () {
-        return { getAccount, prepareTransaction, sendTransaction, getTransaction, getEvents };
+        return { getAccount, prepareTransaction, sendTransaction, getTransaction, getEvents, getHealth };
       }),
       Api: { GetTransactionStatus: { SUCCESS: "SUCCESS" } },
     },
@@ -216,5 +217,26 @@ describe("getContractEvents", () => {
     await expect(
       getContractEvents({ contractId: "C", topic: "intent_bad", startLedger: 1 }),
     ).rejects.toThrow(/expected string commitment/i);
+  });
+});
+
+describe("looking up a transaction with an unknown outcome", () => {
+  it("returns the ledger when applied, null when not, and a 503 when the RPC does not answer", async () => {
+    const { appliedInLedger } = await import("../../../lib/stellar/client");
+    await expect(appliedInLedger("h")).resolves.toBe(555);
+    getTransaction.mockResolvedValueOnce({ status: "NOT_FOUND" });
+    await expect(appliedInLedger("h")).resolves.toBeNull();
+    getTransaction.mockResolvedValueOnce({ status: "FAILED", ledger: 556 });
+    await expect(appliedInLedger("h")).resolves.toBeNull();
+    getTransaction.mockRejectedValueOnce(new Error("down"));
+    await expect(appliedInLedger("h")).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("starts the event search inside what the RPC still has", async () => {
+    const { recentStartLedger } = await import("../../../lib/stellar/client");
+    getHealth.mockResolvedValueOnce({ latestLedger: 100_000, oldestLedger: 10 });
+    await expect(recentStartLedger()).resolves.toBe(92_000);
+    getHealth.mockResolvedValueOnce({ latestLedger: 100_000, oldestLedger: 99_000 });
+    await expect(recentStartLedger()).resolves.toBe(99_000);
   });
 });

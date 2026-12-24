@@ -44,3 +44,4 @@ console.log(result);
 console.log(`recipient balance ${balance} USDC`);
 console.log(`https://stellar.expert/explorer/testnet/tx/${result.txHash}`);
 if (balance !== result.receivedAmount) throw new Error("the recipient's balance does not match receivedAmount");
+process.exit(0); // the signer lock's Redis connection would keep the process alive

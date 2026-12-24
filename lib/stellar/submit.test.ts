@@ -7,7 +7,11 @@ const redis = vi.hoisted(() => {
   return {
     store,
     set: vi.fn(async (k: string, v: string) => (store.has(k) ? null : (store.set(k, v), "OK"))),
-    eval: vi.fn(async (_lua: string, _n: number, k: string, token: string) => (store.get(k) === token ? (store.delete(k), 1) : 0)),
+    eval: vi.fn(async (lua: string, _n: number, k: string, token: string, _ttl?: number) => {
+      if (store.get(k) !== token) return 0;
+      if (lua.includes('"del"')) store.delete(k);
+      return 1;
+    }),
   };
 });
 vi.mock("../queue", () => ({ redisConnection: redis }));
@@ -145,6 +149,23 @@ describe("withSignerLock", () => {
     await expect(withSignerLock("GBUSY", work, { waitMs: 5, retryMs: 1 })).rejects.toBeInstanceOf(SignerBusyError);
     expect(work).not.toHaveBeenCalled();
     expect(redis.store.get("stellar:signer:GBUSY")).toBe("someone-else");
+  });
+
+  it("renews the lock while the work runs, and stops afterwards", async () => {
+    vi.useFakeTimers();
+    try {
+      const renewals = () => redis.eval.mock.calls.filter(([lua]) => lua.includes("pexpire"));
+      const work = withSignerLock("GLONG", () => new Promise((r) => setTimeout(r, 200_000)));
+      await vi.advanceTimersByTimeAsync(200_000);
+      await work;
+      expect(renewals()).toHaveLength(6);
+      expect(renewals()[0]!.slice(2)).toEqual(["stellar:signer:GLONG", expect.any(String), 120_000]);
+      expect(redis.store.size).toBe(0);
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect(renewals()).toHaveLength(6);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not release a lock that has passed to someone else", async () => {
