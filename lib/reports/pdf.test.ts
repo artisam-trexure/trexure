@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { smallestLineGap } from "@/test/helpers/pdf-lines";
 import { renderReportPdf, type ReportDoc } from "./pdf";
 
 describe("renderReportPdf", () => {
@@ -23,5 +24,17 @@ describe("renderReportPdf", () => {
     expect(pdf).toBeInstanceOf(Buffer);
     expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(pdf.length).toBeGreaterThan(800);
+  });
+
+  it("does not print a wrapped value over the next row", async () => {
+    const hash = "e7dfd414f014e67b2ef0ed7623d10262a1a1c695ef21dd8b0f0b292a5e106466";
+    const pdf = await renderReportPdf({
+      title: "Proof of Payment",
+      tables: [
+        { heading: "Legs", columns: ["Leg", "Status", "Ref"], rows: [["ONCHAIN", "CONFIRMED", hash], ["FIAT", "RECEIVED", "PH-BANK-1"]] },
+        { heading: "Proof", columns: ["Field", "Value"], rows: [["Verify at", `https://stellar.expert/explorer/testnet/tx/${hash}`], ["Proof hash", `0x${hash}`]] },
+      ],
+    });
+    expect(smallestLineGap(pdf)).toBeGreaterThanOrEqual(7.5); // the font size
   });
 });

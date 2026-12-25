@@ -3631,3 +3631,13 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Fix** (`lib/receiver/claim-reconcile.ts`): the worker's new `claim-reconcile` job looks at these claims every 5 minutes for 7 days. If Horizon says the withdraw was applied, the claim is settled as a retry would have done it: on-chain leg, spent nullifier (read from the transaction), receipt and notification. If it failed, is unknown or cannot be looked up, nothing changes and the recipient can still claim.
 - **Races**: the job only writes if the claim is still the one it looked up, so it never overrides a recipient who is retrying.
 - **Not covered**: unconfirmed bank claims. Their payout still has to be made and the bank details are not stored, so they need the retry.
+
+## [Fix] Nine fixes from the Week 1 alpha test
+
+- **Privacy wording**: the payment page, website and README said the public ledger hides the amount. It does not: the amount and asset are plain arguments of `shielded_transfer`. The page now shows the amount as public and lists only the company and recipient as hidden.
+- **Sign-up**: an error keeps the workspace name and username. The password is never sent back.
+- **Receipt on the payment page**: the Export PDF button that did nothing is gone. The working Proof of payment (PDF) button now appears as soon as the payment settles, without a refresh.
+- **PDFs** (`lib/reports/pdf.ts`, `lib/pdf/receipt.ts`): rows grow with their text, so long hashes no longer print over the next line.
+- **Times** (`components/ui/Timestamp.tsx`): the dashboard, payments, batches and advances show the reader's own time, as Activity already did, instead of the server's time without a label.
+- **Bank claim result**: one status, and it says the bank payout is simulated.
+- **Smaller**: wider amount field when onboarding an employee, Batch payments is highlighted on the new-batch page, and the Activity filter text no longer runs under its arrow.

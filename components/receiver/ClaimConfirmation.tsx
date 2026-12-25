@@ -41,7 +41,7 @@ export function ClaimConfirmation({ result }: { result: ClaimResult }): JSX.Elem
         : "Paid to your wallet";
   const sub =
     result.method === "bank"
-      ? "The payout is settling to your bank account."
+      ? "The bank payout is simulated in this test version. No real money was sent."
       : "The funds are in your Stellar wallet now.";
 
   return (

@@ -115,7 +115,9 @@ function visible(items: NavItem[], v: Visibility): NavItem[] {
  * deepest matching item wins, which is decided in `activeHref` rather than
  * here — a per-link `startsWith` cannot see its siblings.
  */
-function activeHref(items: NavItem[], pathname: string): Route | null {
+function activeHref(items: NavItem[], path: string): Route | null {
+  // The new-batch form lives at /pool/batch, next to the list and not under it.
+  const pathname = path === "/pool/batch" ? "/pool/batches" : path;
   const matches = items
     .map((i) => i.href)
     .filter((href) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`)));

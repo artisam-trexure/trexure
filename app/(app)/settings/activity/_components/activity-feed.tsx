@@ -1,45 +1,16 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore, type JSX } from "react";
+import { useCallback, useRef, useState, type JSX } from "react";
 
 import type { AuditEntryView } from "@/lib/audit/feed";
-import { formatDate } from "@/lib/ui/format";
 import { TableScroll } from "@/components/ui/TableScroll";
 import { Hash } from "@/components/ui/Hash";
+import { Timestamp } from "@/components/ui/Timestamp";
 
 const th = "text-left text-label-mono uppercase tracking-widest font-bold text-on-surface-variant px-4 py-3";
 const td = "px-4 py-3 text-body-sm text-on-surface";
 const selectCls =
-  "bg-surface border border-outline rounded-lg px-3 py-2 text-body-sm outline-none focus:border-primary";
-
-/** The ISO string as UTC, explicitly labelled — never an unmarked wall clock. */
-const utcLabel = (iso: string): string => `${iso.replace("T", " ").slice(0, 19)} UTC`;
-
-/**
- * A timestamp in the reader's own timezone.
- *
- * The first page is server-rendered, so calling `toLocaleString` during render
- * would format in the SERVER's timezone and then disagree with the client's on
- * hydration. `useSyncExternalStore`'s server snapshot is the sanctioned way to
- * render something different before and after hydration — and the pre-hydration
- * value is an explicitly-labelled UTC one, so the cell is never a wall clock
- * that is silently wrong. `title` keeps the exact ISO instant one hover away,
- * which is what someone reconciling an audit entry against a payment needs.
- */
-const subscribeNever = () => () => {};
-
-function Timestamp({ iso }: { iso: string }): JSX.Element {
-  const hydrated = useSyncExternalStore(
-    subscribeNever,
-    () => true,
-    () => false,
-  );
-  return (
-    <time dateTime={iso} title={iso}>
-      {hydrated ? formatDate(iso) : utcLabel(iso)}
-    </time>
-  );
-}
+  "bg-surface border border-outline rounded-lg pl-3 pr-10 py-2 text-body-sm outline-none focus:border-primary";
 
 /**
  * The feed itself. The first page is rendered on the server; filtering and

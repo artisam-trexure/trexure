@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { smallestLineGap } from "../../test/helpers/pdf-lines";
 import { renderReceiptPdf } from "../../lib/pdf/receipt";
 
 const RECEIPT = {
@@ -24,6 +25,12 @@ describe("renderReceiptPdf", () => {
     const buf = await renderReceiptPdf(RECEIPT);
     expect(buf.length).toBeGreaterThan(500);
     expect(buf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  });
+
+  it("does not print a wrapped hash over the next line", async () => {
+    const onchain = { ...RECEIPT.onchain, txHash: "e".repeat(64), proofHash: `0x${"d".repeat(64)}` };
+    const buf = await renderReceiptPdf({ ...RECEIPT, onchain });
+    expect(smallestLineGap(buf)).toBeGreaterThanOrEqual(11); // the font size
   });
 
   it("does not embed any view-key material", async () => {

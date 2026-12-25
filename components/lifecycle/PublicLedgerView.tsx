@@ -5,12 +5,22 @@ import { Icon } from "@/components/ui/Icon";
 import { TransactionCard } from "@/components/TransactionCard";
 import { Hash } from "@/components/ui/Hash";
 
+/** Decoy values: the real ones are not on the ledger. */
+const SHIELDED_ROWS = [
+  { label: "Your company", value: "••••••••••••••••" },
+  { label: "Recipient", value: "••••••••••••••••" },
+];
+
+/**
+ * What the public ledger shows of a payment. The amount and asset are plain
+ * arguments of `shielded_transfer`, so they must never be presented as hidden.
+ */
 export function PublicLedgerView({
   proofHash,
-  shieldedRows,
+  amount,
 }: {
   proofHash: string | null;
-  shieldedRows: { label: string; value: string }[];
+  amount: string;
 }): JSX.Element {
   return (
     <div className="trx-view-enter flex flex-col gap-stack-md">
@@ -24,7 +34,7 @@ export function PublicLedgerView({
         </div>
       </div>
       <p className="text-body-md text-on-surface-variant max-w-2xl">
-        This is everything a competitor scraping the public Stellar ledger can see. No sender, no recipient, no amount — only a verified proof.
+        This is what anyone can see on the public Stellar ledger: a proof hash and the amount. It does not show your company’s name or who you paid.
       </p>
 
       <div className="bg-surface border border-outline-variant rounded-xl p-8 shadow-xl shadow-black/5 flex flex-col gap-stack-md">
@@ -34,7 +44,11 @@ export function PublicLedgerView({
             {proofHash ? <Hash value={proofHash} copy /> : "awaiting on-chain confirmation…"}
           </p>
         </div>
-        <TransactionCard rows={shieldedRows} shielded />
+        <div>
+          <p className="text-label-mono uppercase tracking-widest font-bold text-primary/70">Amount (public)</p>
+          <p className="mt-1 text-code-block text-on-surface/80">{amount}</p>
+        </div>
+        <TransactionCard rows={SHIELDED_ROWS} shielded />
       </div>
     </div>
   );

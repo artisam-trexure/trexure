@@ -156,23 +156,23 @@ export function OnboardForm({ roles, csrfToken }: { roles: RoleView[]; csrfToken
                   ))}
                 </select>
               </label>
-              <label className="sm:col-span-4 flex flex-col gap-1">
+              <label className="sm:col-span-3 flex flex-col gap-1">
                 <span className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">Label</span>
                 <input className={field} value={it.label} onChange={(e) => setItem(idx, { label: e.target.value })} required />
               </label>
               {nonMonetary ? (
-                <label className="sm:col-span-2 flex flex-col gap-1">
+                <label className="sm:col-span-4 flex flex-col gap-1">
                   <span className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">Notional</span>
                   <input className={field} value={it.notionalValue} onChange={(e) => setItem(idx, { notionalValue: e.target.value })} required />
                 </label>
               ) : (
                 <>
-                  <label className="sm:col-span-1 flex flex-col gap-1">
-                    <span className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">Amt</span>
+                  <label className="sm:col-span-2 flex flex-col gap-1">
+                    <span className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">Amount</span>
                     <input className={field} value={it.amount} onChange={(e) => setItem(idx, { amount: e.target.value })} required />
                   </label>
-                  <label className="sm:col-span-1 flex flex-col gap-1">
-                    <span className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">Ccy</span>
+                  <label className="sm:col-span-2 flex flex-col gap-1">
+                    <span className="text-label-mono uppercase tracking-widest text-on-surface-variant/70">Currency</span>
                     <input className={field} value={it.currency} onChange={(e) => setItem(idx, { currency: e.target.value })} required />
                   </label>
                 </>

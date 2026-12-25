@@ -3,7 +3,8 @@ import Link from "next/link";
 import { listPayments } from "@/lib/data/payments";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { PaymentsFilters } from "./PaymentsFilters";
-import { formatCorridor, formatDate, formatMoney } from "@/lib/ui/format";
+import { formatCorridor, formatMoney } from "@/lib/ui/format";
+import { Timestamp } from "@/components/ui/Timestamp";
 import type { PaymentStatus } from "@/lib/ui/types";
 import { TableScroll } from "@/components/ui/TableScroll";
 
@@ -66,8 +67,8 @@ export default async function PaymentsPage({
                   </td>
                   <td className="px-4 sm:px-6 py-4 font-mono text-body-sm">{formatMoney(p.sourceAmount, p.sourceAsset)}</td>
                   <td className="px-4 sm:px-6 py-4 font-mono text-body-sm text-on-surface-variant">{formatCorridor(p.corridorFrom, p.corridorTo)}</td>
-                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.createdAt)}</td>
-                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.settledAt)}</td>
+                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant"><Timestamp iso={p.createdAt} /></td>
+                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant"><Timestamp iso={p.settledAt} /></td>
                 </tr>
               ))}
             </tbody>

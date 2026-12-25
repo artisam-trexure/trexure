@@ -126,8 +126,8 @@ try {
   await page.getByLabel("Email").fill(EMP_EMAIL);
   await pause(page, 500);
   // Base salary (the pre-filled first row) — small XLM figure keeps the pool legs cheap.
-  await page.getByLabel("Amt").fill("40");
-  await page.getByLabel("Ccy").fill("XLM");
+  await page.getByLabel("Amount").fill("40");
+  await page.getByLabel("Currency").fill("XLM");
   await pause(page, 500);
   // Add a convertible non-monetary benefit.
   await page.getByRole("button", { name: /Add item/i }).click();

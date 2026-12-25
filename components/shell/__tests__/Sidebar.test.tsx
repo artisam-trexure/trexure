@@ -37,6 +37,13 @@ describe("Sidebar", () => {
     expect(screen.getByText("Private Transfer").closest("a")?.getAttribute("href")).toBe("/pool");
   });
 
+  it.each(["/pool/batch", "/pool/batches", "/pool/batches/b1"])("highlights Batch payments on %s", (path) => {
+    pathname = path;
+    render(<Sidebar username="admin" role="ADMIN" newPaymentsEnabled poolRailEnabled />);
+    expect(screen.getByText("Batch payments").closest("a")?.className).toContain("font-bold");
+    expect(screen.getByText("Private Transfer").closest("a")?.className).not.toContain("font-bold");
+  });
+
   it("shows the ADMIN-only Reports link to /reports (#100)", () => {
     render(<Sidebar username="admin" role="ADMIN" newPaymentsEnabled />);
     expect(screen.getByText("Reports").closest("a")?.getAttribute("href")).toBe("/reports");

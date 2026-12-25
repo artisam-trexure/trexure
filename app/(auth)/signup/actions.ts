@@ -9,11 +9,17 @@ import { signupSchema } from "@/lib/validation/auth";
 import { AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
 
-export type SignupState = { error: string | null; fieldErrors?: Record<string, string> };
+export type SignupState = {
+  error: string | null;
+  fieldErrors?: Record<string, string>;
+  /** What was typed, so the form can keep it after an error. Never the password. */
+  values?: Record<string, string>;
+};
 
 export async function signupAction(_prev: SignupState, formData: FormData): Promise<SignupState> {
+  const values = { tenantName: String(formData.get("tenantName") ?? ""), username: String(formData.get("username") ?? "") };
   const h = await headers();
-  if (!assertSameOrigin(h)) return { error: "Could not create the account." };
+  if (!assertSameOrigin(h)) return { error: "Could not create the account.", values };
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
   const parsed = signupSchema.safeParse({
@@ -24,18 +30,18 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
   if (!parsed.success) {
     const fieldErrors: Record<string, string> = {};
     for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0])] = issue.message;
-    return { error: "Please fix the highlighted fields.", fieldErrors };
+    return { error: "Please fix the highlighted fields.", fieldErrors, values };
   }
 
   const ipLimit = await rateLimit(signupRateLimitKey(ip), SIGNUP_RATE_LIMIT);
-  if (!ipLimit.allowed) return { error: "Too many signup attempts. Try again later." };
+  if (!ipLimit.allowed) return { error: "Too many signup attempts. Try again later.", values };
 
   try {
     await completeSignup(parsed.data, ip, h.get("user-agent") ?? undefined);
   } catch (err) {
-    if (err instanceof AppError) return { error: err.detail ?? err.title };
+    if (err instanceof AppError) return { error: err.detail ?? err.title, values };
     logger.error({ err }, "auth.signup.failed");
-    return { error: "Could not create the account." };
+    return { error: "Could not create the account.", values };
   }
 
   // Seed the double-submit CSRF cookie exactly like the login action, so

@@ -95,7 +95,7 @@
 
         <h2 id="shield"><span class="n">04</span>Shielded payments &amp; view keys</h2>
         <div class="callout">
-          <strong>The privacy model:</strong> payments are ZK-shielded on-chain. The public Stellar ledger sees only a proof hash — no sender, no recipient, no amount. Your tenant holds a <em>view key</em> that decrypts the shielded payload <strong>server-side, on demand</strong>. The view key itself is stored encrypted at rest (AES-256-GCM) and is <strong>never</strong> returned to the client or written to logs.
+          <strong>The privacy model:</strong> payments are ZK-shielded on-chain. The public Stellar ledger shows a proof hash and the payment’s amount and asset, but not your company’s name or your recipient’s details. Your tenant holds a <em>view key</em> that decrypts the shielded payload <strong>server-side, on demand</strong>. The view key itself is stored encrypted at rest (AES-256-GCM) and is <strong>never</strong> returned to the client or written to logs.
         </div>
         <p>Decryption is audit-logged. You may disclose a decrypted payload to a regulator you choose; we do not disclose it on your behalf.</p>
 

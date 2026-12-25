@@ -98,12 +98,14 @@ export function renderReportPdf(report: ReportDoc): Promise<Buffer> {
       } else {
         doc.font("Courier").fontSize(7.5);
         for (const row of table.rows) {
-          ensureSpace(14);
+          // Long values (hashes, links) wrap, so a row is as tall as its tallest cell.
+          const height = Math.max(...row.map((cell) => doc.heightOfString(cell, { width: colW - 4 })));
+          ensureSpace(height + 5);
           doc.fillColor(INK);
           row.forEach((cell, i) => {
-            doc.text(cell, left + i * colW, y, { width: colW - 4, lineBreak: false, ellipsis: true });
+            doc.text(cell, left + i * colW, y, { width: colW - 4 });
           });
-          y += 13;
+          y += height + 5;
         }
       }
       y += 14;

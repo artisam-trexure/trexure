@@ -10,7 +10,8 @@ import { SAMPLE_INTENT_PREFIX } from "@/lib/demo/replay";
 import { requireSession } from "@/lib/auth/session";
 import { forTenant } from "@/lib/db";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
-import { formatCorridor, formatDate, formatMoney } from "@/lib/ui/format";
+import { formatCorridor, formatMoney } from "@/lib/ui/format";
+import { Timestamp } from "@/components/ui/Timestamp";
 import { TableScroll } from "@/components/ui/TableScroll";
 
 export const dynamic = "force-dynamic";
@@ -78,7 +79,7 @@ export default async function DashboardPage(): Promise<JSX.Element> {
                   </td>
                   <td className="px-4 sm:px-6 py-4 font-mono text-body-sm">{formatMoney(p.sourceAmount, p.sourceAsset)}</td>
                   <td className="px-4 sm:px-6 py-4 font-mono text-body-sm text-on-surface-variant">{formatCorridor(p.corridorFrom, p.corridorTo)}</td>
-                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant">{formatDate(p.createdAt)}</td>
+                  <td className="px-4 sm:px-6 py-4 text-body-sm text-on-surface-variant"><Timestamp iso={p.createdAt} /></td>
                 </tr>
               ))}
             </tbody>

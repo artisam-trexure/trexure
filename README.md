@@ -2,7 +2,7 @@
 
 > A unified treasury API for Stellar — shield it on-chain, decrypt it internally, reconcile it automatically, and hand accounting a receipt that looks like Stripe's.
 
-🔐 **Trexure is a unified treasury API for Stellar** that turns a privacy-shielded on-chain payment into an accountant-ready receipt. It shields a payroll batch or vendor payout on the public ledger (no sender, recipient, or amount — only a ZK commitment), lets *only* the paying company decrypt the payload server-side with its own view key, and auto-reconciles the on-chain leg against the fiat payout into a Stripe-style receipt 🧾 that drops straight into QuickBooks.
+🔐 **Trexure is a unified treasury API for Stellar** that turns a privacy-shielded on-chain payment into an accountant-ready receipt. It shields a payroll batch or vendor payout on the public ledger (a ZK commitment and the amount are public; the company and recipient are not named), lets *only* the paying company decrypt the payload server-side with its own view key, and auto-reconciles the on-chain leg against the fiat payout into a Stripe-style receipt 🧾 that drops straight into QuickBooks.
 
 💡 **Why it matters for Stellar:** public-by-default rails are a non-starter for corporate finance, but existing privacy tools overshoot — a shielded payment becomes opaque to the company's *own* finance and compliance teams, who still need to prove "on-chain hash X produced bank deposit Y" for audit and AML/KYC. Trexure closes that gap — private on the outside, fully reconciled and reportable on the inside — unlocking **compliant, privacy-preserving business payments** on Stellar.
 
@@ -294,7 +294,7 @@ privacy puzzle, which is why they're complementary rather than competing:
 
 | Dimension | Trexure (today) | Stellar Confidential Tokens |
 |---|---|---|
-| **Hides the amount** | ✅ off-chain (encrypted payload + view key); on-chain only a commitment | ✅ on-chain (encrypted SEP-41 balances/transfer amounts) |
+| **Hides the amount** | ❌ the amount and asset are public on-chain | ✅ on-chain (encrypted SEP-41 balances/transfer amounts) |
 | **Hides sender ↔ recipient link** | ✅ Rail A shielded pool (in build) | ❌ addresses stay visible |
 | **On-chain value movement** | 🟡 not yet — `shielded_transfer` records a commitment; Rail B settles the value via fiat off-ramp | ✅ real confidential token transfer |
 | **Selective disclosure** | ✅ per-tenant view key, server-side, audit-logged | 🟡 auditor/decryption keys per the token design |
