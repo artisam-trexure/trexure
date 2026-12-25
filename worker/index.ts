@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { Worker } from "bullmq";
-import { redisConnection, QUEUE, scheduleSppReconcile } from "../lib/queue";
+import { redisConnection, QUEUE, scheduleClaimReconcile, scheduleSppReconcile } from "../lib/queue";
 import { logger } from "../lib/log";
 import {
   processWatchOnchain,
@@ -9,6 +9,7 @@ import {
 } from "./jobs/watch-onchain";
 import { processReconcile } from "./jobs/reconcile";
 import { processSppReconcile } from "./jobs/spp-reconcile";
+import { processClaimReconcile } from "./jobs/claim-reconcile";
 import { writeHeartbeat, HEARTBEAT_INTERVAL_MS } from "../lib/worker/heartbeat";
 
 async function main(): Promise<void> {
@@ -29,8 +30,13 @@ async function main(): Promise<void> {
     connection: redisConnection,
   });
   await scheduleSppReconcile();
+  // Periodic pass over wallet claims that were sent but not confirmed.
+  const claimReconcileWorker = new Worker(QUEUE.CLAIM_RECONCILE, processClaimReconcile, {
+    connection: redisConnection,
+  });
+  await scheduleClaimReconcile();
 
-  for (const w of [watchWorker, reconcileWorker, sppReconcileWorker]) {
+  for (const w of [watchWorker, reconcileWorker, sppReconcileWorker, claimReconcileWorker]) {
     w.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "job failed"));
   }
   logger.info({ maxWatchAttempts: MAX_WATCH_ATTEMPTS }, "worker started");
@@ -41,7 +47,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info({ signal }, "worker shutting down");
     clearInterval(heartbeat);
-    await Promise.allSettled([watchWorker.close(), reconcileWorker.close(), sppReconcileWorker.close()]);
+    await Promise.allSettled([watchWorker.close(), reconcileWorker.close(), sppReconcileWorker.close(), claimReconcileWorker.close()]);
     await redisConnection.quit();
     process.exit(0);
   };

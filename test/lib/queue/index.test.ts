@@ -49,4 +49,15 @@ describe("lib/queue", () => {
       { name: "pass" },
     );
   });
+
+  it("schedules the pass over unconfirmed wallet claims", async () => {
+    const { scheduleClaimReconcile } = await import("../../../lib/queue");
+    scheduler.upsertJobScheduler.mockClear();
+    await scheduleClaimReconcile();
+    expect(scheduler.upsertJobScheduler).toHaveBeenCalledExactlyOnceWith(
+      "claim-reconcile",
+      { every: 5 * 60 * 1000 },
+      { name: "pass" },
+    );
+  });
 });

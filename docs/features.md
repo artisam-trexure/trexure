@@ -3621,6 +3621,13 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 ## [Fix] Unconfirmed transactions are kept and picked up again
 
 - **Payments**: when the network could not say whether a payment's transaction was applied, the payment was dropped and its `Idempotency-Key` released, so a retry could record a second one. It is now saved as `PENDING` with the transaction hash, and `watch-onchain` confirms it or marks it `FAILED`.
-- **Claims** (`lib/receiver/claim.ts`): a pool withdraw with an unknown outcome leaves its hash on a `PENDING` on-chain leg. The next claim attempt looks it up. If it was applied, that payout is finished (never a second one, and never by the other method); if not, it withdraws again. Simultaneous attempts start one bank payout. A wallet claim that is never retried stays unsettled in the app, although the recipient has the money.
+- **Claims** (`lib/receiver/claim.ts`): a pool withdraw with an unknown outcome leaves its hash on a `PENDING` on-chain leg. The next claim attempt looks it up. If it was applied, that payout is finished (never a second one, and never by the other method); if not, it withdraws again. Simultaneous attempts start one bank payout.
 - **Signer lock** (`lib/stellar/signer-lock.ts`): renewed while the work runs, so a slow submission cannot lose it. Path payments now take it too.
 - **Seed**: exits when done. With `SEED_ONCHAIN=true` the lock's Redis connection kept it, and the deploy running it, alive.
+
+## [Fix] Unconfirmed wallet claims settle without a retry
+
+- **Problem**: a wallet claim the network was slow to confirm was only finished when the recipient claimed again. Someone who already has the money has no reason to, so the payment stayed unsettled.
+- **Fix** (`lib/receiver/claim-reconcile.ts`): the worker's new `claim-reconcile` job looks at these claims every 5 minutes for 7 days. If Horizon says the withdraw was applied, the claim is settled as a retry would have done it: on-chain leg, spent nullifier (read from the transaction), receipt and notification. If it failed, is unknown or cannot be looked up, nothing changes and the recipient can still claim.
+- **Races**: the job only writes if the claim is still the one it looked up, so it never overrides a recipient who is retrying.
+- **Not covered**: unconfirmed bank claims. Their payout still has to be made and the bank details are not stored, so they need the retry.

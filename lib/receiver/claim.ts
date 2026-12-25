@@ -131,7 +131,8 @@ async function withdrawOnce(
       // Not if another attempt has settled the claim in the meantime.
       const { count } = await tx.payment.updateMany({
         where: { id: payment.id, poolNullifierHash: null, status: { not: "SETTLED" } },
-        data: { payoutMethod },
+        // The receiver too, for the worker that settles a claim nobody retries (claim-reconcile.ts).
+        data: { payoutMethod, receiverId: args.receiverId },
       });
       if (count === 0) return;
       const leg = { status: "PENDING" as const, txHash, ledger: null, contractId: poolContractId() };
