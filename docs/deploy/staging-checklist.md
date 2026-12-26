@@ -75,7 +75,7 @@ Set every key from [`.env.example`](../../.env.example) on **both** `web` and
 - [ ] `CSRF_SECRET` — ≥ 32 chars.
 - [ ] `ANCHOR_CALLBACK_TOKEN` — HMAC secret shared by the anchor + webhook verifier.
 - [ ] `STELLAR_SOURCE_SECRET` — funded testnet signing key.
-- [ ] `ZK_CONTRACT_ID` — the deployed `shielded_transfer`/verifier contract, **`CBCYXVZCNMQEHLN6NN375KUK2IK54PF3XUB6FMZG2J26K7A4WH2ZVTSG`** (per `zk/deploy.json`). ⚠️ The app resolves the contract from `env.ZK_CONTRACT_ID` **only** (`zk/deploy.json` is used solely by `pnpm zk:demo`); a stale id reproduces the "non-existent contract function shielded_transfer" failure. Must match on both `web` and `worker`.
+- [ ] `ZK_CONTRACT_ID` — the deployed `shielded_transfer`/verifier contract, **`CDIKKMLDGIFZQ4ZIQ674FHYTQ2PW6IQDGAGFIFZZUWEXAYZTLZ7PI25H`** (per `zk/deploy.json`). ⚠️ The app resolves the contract from `env.ZK_CONTRACT_ID` **only** (`zk/deploy.json` is used solely by `pnpm zk:demo`); a stale id reproduces the "non-existent contract function shielded_transfer" failure. Must match on both `web` and `worker`. The previous contract (`CBCYXVZCNMQEHLN6NN375KUK2IK54PF3XUB6FMZG2J26K7A4WH2ZVTSG`) takes one argument fewer, so switch the variable **together with** the app version that needs it, on `web` and `worker`; a rollback needs both the old id and the old app version.
 
 **Stellar / storage**
 - [ ] `STELLAR_NETWORK=testnet`, `STELLAR_RPC_URL`, `STELLAR_HORIZON_URL`.

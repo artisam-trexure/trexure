@@ -14,7 +14,8 @@ One Railway project, four services: `web`, `worker`, managed **Postgres 17**, ma
 ## Release step
 `web.preDeployCommand = pnpm release` runs `scripts/release.sh`:
 1. `pnpm db:deploy` (= `prisma migrate deploy`, NOT `migrate dev`).
-2. Guarded `pnpm db:seed` only when `RUN_SEED_ONCE=true`. Set it for the FIRST prod deploy, then delete the variable.
+2. `pnpm db:seed:statutory` on every deploy: loads the PH statutory schedules payroll needs (repeatable, touches nothing else).
+3. Guarded `pnpm db:seed` only when `RUN_SEED_ONCE=true`. Set it for the FIRST prod deploy, then delete the variable.
 
 ## Volume
 Mount a Railway Volume to the `web` service at `/data`. Receipt PDF exports are written through `lib/storage` to this volume's S3-compatible gateway. The `worker` does not need the volume (PDFs are exported on demand from `web`).
@@ -28,7 +29,7 @@ Copy every key from `.env.example`. Use Railway reference variables for managed 
 - `MASTER_ENCRYPTION_KEY`, `CSRF_SECRET`, `STELLAR_SOURCE_SECRET`, `ANCHOR_CALLBACK_TOKEN`, `ZK_CONTRACT_ID` — secrets, set per service (never in `NEXT_PUBLIC_*`).
 - `ENABLE_MOCK_ANCHOR=false` on `web` in prod (the `/api/mock-anchor/*` routes return 404).
 - `ENABLE_NEW_PAYMENTS=true` on **both** `web` and `worker` — this is the default now (#40), so leave it unset or set it explicitly to `true`. Set it to `false` only as a kill switch if the on-chain leg regresses; the `web` service renders the "in progress" card and `POST /api/payments` returns 503 while it's off, so `worker` and `web` should always agree.
-- `ZK_CONTRACT_ID` drift caveat: the app resolves the contract from `env.ZK_CONTRACT_ID` **only** (`zk/deploy.json` is used solely by `pnpm zk:demo`). It must equal the deployed `shielded_transfer` contract — `CBCYXVZCNMQEHLN6NN375KUK2IK54PF3XUB6FMZG2J26K7A4WH2ZVTSG` (#31, per `zk/deploy.json`) — on both `web` and `worker`. A stale id reproduces the "non-existent contract function shielded_transfer" failure even though `pnpm zk:demo` passes; see `docs/zk.md`.
+- `ZK_CONTRACT_ID` drift caveat: the app resolves the contract from `env.ZK_CONTRACT_ID` **only** (`zk/deploy.json` is used solely by `pnpm zk:demo`). It must equal the deployed `shielded_transfer` contract — `CDIKKMLDGIFZQ4ZIQ674FHYTQ2PW6IQDGAGFIFZZUWEXAYZTLZ7PI25H` (#289, per `zk/deploy.json`) — on both `web` and `worker`. The previous contract (`CBCYXVZCNMQEHLN6NN375KUK2IK54PF3XUB6FMZG2J26K7A4WH2ZVTSG`) takes one argument fewer, so switch the variable **together with** the app version that needs it, on `web` and `worker`; a rollback needs both the old id and the old app version. A stale id reproduces the "non-existent contract function shielded_transfer" failure even though `pnpm zk:demo` passes; see `docs/zk.md`.
 - `ZK_PROVING=live` on **both** `web` and `worker` — the default (#46), so user-created payments carry a real Groth16 commitment and "Verify proof on-chain" works for everyone (not just the seed). Needs the committed `zk/artifacts/*` and a funded `STELLAR_SOURCE_SECRET`; set `ZK_PROVING=fallback` only if you must run without proving artifacts/key (it never fakes verification).
 - `STELLAR_NETWORK=testnet`, `STELLAR_RPC_URL`, `STELLAR_HORIZON_URL`.
 - `SEED_ONCHAIN=true` (optional, #45) makes the **seeded/signup sample payment** submit a REAL `shielded_transfer` testnet tx (real, explorer-linkable on-chain leg) instead of the offline placeholder. Needs a funded `STELLAR_SOURCE_SECRET`; if the submit fails it falls back to the placeholder with a clear log. Only relevant where seeding runs (the first deploy's `RUN_SEED_ONCE=true`, and per-signup provisioning). Default `false`.

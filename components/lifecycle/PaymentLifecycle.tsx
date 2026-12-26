@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Stepper } from "@/components/ui/Stepper";
 import { PublicLedgerView } from "@/components/lifecycle/PublicLedgerView";
@@ -10,6 +11,7 @@ import { ReceiptPanel } from "@/components/ReceiptPanel";
 import { apiGet, apiPost, ApiError } from "@/lib/api/client";
 import type { DecryptedPayload, PaymentDetail, Receipt } from "@/lib/ui/types";
 import { Hash } from "@/components/ui/Hash";
+import { formatMoney } from "@/lib/ui/format";
 
 type PaymentPoll = { status: PaymentDetail["status"]; legs: PaymentDetail["legs"]; hasReceipt: boolean };
 
@@ -22,6 +24,7 @@ export function PaymentLifecycle({
   initialReceipt: Receipt | null;
   csrfToken: string;
 }): JSX.Element {
+  const router = useRouter();
   const onchainLeg = payment.legs.find((l) => l.legType === "ONCHAIN");
   const fiatLeg = payment.legs.find((l) => l.legType === "FIAT");
 
@@ -35,13 +38,6 @@ export function PaymentLifecycle({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // Beat 1 shielded rows (decoy values; nothing real is legible).
-  const shieldedRows = [
-    { label: "Sender", value: "••••••••••••••••" },
-    { label: "Recipient", value: "••••••••••••••••" },
-    { label: "Amount", value: "••••••••" },
-  ];
 
   const onDecrypted = useCallback((p: DecryptedPayload) => {
     setDecrypted(p);
@@ -94,6 +90,7 @@ export function PaymentLifecycle({
           setMatched(true);
           setStep(3);
           await fetchReceipt();
+          router.refresh(); // the page's proof of payment buttons appear once it is settled
         }
       } catch {
         /* transient; keep polling */
@@ -122,7 +119,7 @@ export function PaymentLifecycle({
       )}
 
       {/* Beat 1 */}
-      <PublicLedgerView proofHash={payment.proofHash} shieldedRows={shieldedRows} />
+      <PublicLedgerView proofHash={payment.proofHash} amount={formatMoney(payment.sourceAmount, payment.sourceAsset)} />
 
       {/* Beat 2 */}
       <EnclavePanel paymentId={payment.id} csrfToken={csrfToken} onDecrypted={onDecrypted} decrypted={decrypted} />

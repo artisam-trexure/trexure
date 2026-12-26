@@ -13,6 +13,7 @@ import { RequestAdvance } from "./_components/request-advance";
 import { getPortalProfile, listPortalPayslips, portalYtd, getPayoutDestination } from "@/lib/employee/portal";
 import { destroyEmployeeSession } from "@/lib/employee/session";
 import { formatDate } from "@/lib/ui/format";
+import { Timestamp } from "@/components/ui/Timestamp";
 import { env } from "@/lib/env";
 import { peso, day } from "@/lib/payroll/payslip/format";
 import { TableScroll } from "@/components/ui/TableScroll";
@@ -242,7 +243,7 @@ export default async function PortalPage(): Promise<JSX.Element> {
                   {a.amount} {a.currency}
                 </span>
                 <span className="text-on-surface-variant">
-                  {a.outstanding} outstanding · {a.status.toLowerCase()} · {formatDate(a.createdAt)}
+                  {a.outstanding} outstanding · {a.status.toLowerCase()} · <Timestamp iso={a.createdAt} />
                 </span>
               </li>
             ))}

@@ -8,6 +8,7 @@ import { AppError } from "@/lib/http/problem";
 import { hashPassword } from "@/lib/auth/password";
 import { getEmailProvider } from "@/lib/email/provider";
 import { buildEmployeeActivationEmail } from "@/lib/email/templates";
+import { track } from "../analytics";
 
 /**
  * Employee-portal invitation and activation (#233).
@@ -107,6 +108,7 @@ export async function activateEmployee(token: string, password: string): Promise
   if (count === 0) refuse(); // lost the race against a concurrent activation
 
   logger.info({ employeeUserId: row!.id }, "employee.activate.success"); // never the token
+  track("portal_activated", { tenantId: row!.tenantId, userId: row!.id });
   return { employeeUserId: row!.id, tenantId: row!.tenantId };
 }
 

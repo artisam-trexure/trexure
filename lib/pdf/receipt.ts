@@ -75,8 +75,8 @@ export function renderReceiptPdf(receipt: Record<string, unknown>): Promise<Buff
     for (const ln of lines) {
       doc.fillColor(MUTED).fontSize(9).text(ln.label.toUpperCase(), 56, y);
       doc.fillColor(INK).fontSize(11).font("Courier").text(ln.value, 200, y, { width: 320 });
+      y += Math.max(22, doc.heightOfString(ln.value, { width: 320 }) + 8); // hashes wrap
       doc.font("Helvetica");
-      y += 22;
     }
 
     doc.fillColor(MUTED).fontSize(8).text("Secured by Enclave Protocol", 56, doc.page.height - 64);

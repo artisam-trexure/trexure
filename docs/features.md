@@ -3519,3 +3519,125 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - `typedRoutes` moved out of `experimental` to top-level in `next.config.ts`.
 - Seed writes `Bytes` columns as `Uint8Array<ArrayBuffer>` (Prisma 7 `Bytes`
   type) instead of Node `Buffer`.
+
+## [Docs] AGENT.md engineering guide — #293
+- Adds `AGENT.md`, the stack, conventions and security guide that `SPEC.md` and the deploy/CI/migration docs already cite (`AGENT §4`, `§6`, `§8`, `§10`).
+- Records the rule that `web` and `worker` deploy from the same branch so the worker never runs code newer than the database schema.
+
+## [Instawards W1 · D1] shielded_transfer requires the sender's authorization — #285
+- **Contract** (`zk/verifier/src/lib.rs`): `shielded_transfer(sender, intent_id, amount, source_asset, commitment)` calls `sender.require_auth()` before recording. The event topic stays `(intent_id,)`; the data is now `(sender, commitment)`.
+- **Who is the sender** (decision on #285): the platform operator account (`STELLAR_SOURCE_SECRET`). It is also the transaction source, so the source-account authorization from simulation satisfies `require_auth` and no extra signature is needed. The contract accepts any address, so per-tenant senders later are an app-side change.
+- **App** (`lib/stellar/client.ts`): passes the operator as `sender`; `getContractEvents` decodes both the old (`commitment`) and new (`[sender, commitment]`) event values, so the watcher works across the contract switch.
+- **Watcher** (`worker/jobs/watch-onchain.ts`): confirms a payment only from an event whose sender is the operator (or a sender-less event from a pre-#285 contract). The contract accepts any authorizing sender, so another account's event for a known intent id is skipped instead of being taken as the confirmation.
+- **Tests**: contract tests for the authorized path, a call with no authorization, and authorization from a different account (removing `require_auth` fails all three); client tests for the sender argument and both event shapes.
+- **Testnet check** on a scratch deployment of this build (`CDKX75GKUER3G2OWNMGWQIA3GXZ5MCET2PYOEYH7A7UYGT3O7WXWBXVH`, not the live contract): the app's own call recorded the intent (tx `508c6035d063cadbe46c84011b695783fea1425d3734303203c8fe5a46ee6e28`) and the event decoded with the operator as sender; a call from another account naming the operator as sender failed on-chain (tx `3d33c5f812aa28e203610ba7cccf2b736333532fb6ce56aa6af981bc66328f6c`).
+- **Deploy order**: the live contract (`ZK_CONTRACT_ID`) still has the old 4-argument signature. Promote this to `staging` only together with the new contract deployment and `ZK_CONTRACT_ID` switch (#289).
+
+## [Instawards W1 · outside SOW hours] Privacy-safe product analytics (PostHog) — #291
+- **Server-side capture** (`lib/analytics/index.ts`) to PostHog's capture API: no browser script, so the CSP stays `connect-src 'self'` and page URLs, tokens and form fields cannot leak into events. No autocapture, no session replay.
+- **Off by default**: `ENABLE_ANALYTICS=false`; also needs `POSTHOG_KEY` (`phc_…`) and `POSTHOG_HOST` (US or EU). Fire-and-forget with a 3 s timeout; never throws or delays a request.
+- **Identity**: `distinct_id = user:<userId>` when a user acted (else `tenant:<tenantId>` for API-key calls and recipient claims), with `$groups.tenant` on every event. Properties pass an allowlist (`source`, `rail`, `role`, `method`) of short lowercase identifiers; `$ip` nulled, GeoIP off. No emails, names, addresses or amounts.
+- **12 events** after success: signup, teammate invite, employee added, treasury deposit, payroll run created/approved/executed, payment created, receipt downloaded, disclosure link created, portal activated, claim completed. Catalogue and setup in `docs/analytics.md` (a test keeps it in sync).
+- **Design change from the issue**: the issue proposed `posthog-js` behind an `/ingest` proxy with a URL sanitiser. Server-side capture meets the same goals with no new dependency, no client code and nothing page-derived to sanitise; the property allowlist replaces the URL sanitiser.
+
+## [Instawards W1 · D2] Path-payment client: quote through the built-in exchange — #286
+- **`lib/settlement/path-payment.ts`**: `quoteStrictSend({ sendAsset, sendAmount, destAsset })` and `quoteStrictReceive({ sendAsset, destAsset, destAmount })` call Horizon's `/paths/strict-send` and `/paths/strict-receive` and return the best path (most delivered / least spent), both amounts at 7 places, the intermediate hops and the implied rate (`destAmount / sendAmount`, rounded down). Read-only: nothing is signed or sent (sending is #290). `lib/fx.ts` demo rates are unchanged for now.
+- **Errors**: `NoPathError` (422, names both assets and the amount) when the exchange has no path; `InvalidAssetError` / invalid amount (422) before any request; `HorizonQuoteError` (502) when Horizon answers with an error (its reason is included), sends an unreadable response, can't be reached or takes longer than 10 s.
+- **`lib/settlement/assets.ts`**: parses `native` (or `XLM`) and `CODE:ISSUER` (code 1–12 alphanumerics, issuer a valid `G…` key), and renders Horizon's asset query parameters.
+- **Env**: `SETTLEMENT_USDC_ISSUER` (validated as a `G…` key in `lib/env.ts`), defaulting to Circle's testnet USDC `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, so no Railway change is needed. `settlementUsdc()` returns that asset.
+- **Tests**: recorded testnet responses in `lib/settlement/__fixtures__/` (no network in CI): path found, best-path choice and hop decoding, no path, invalid asset, invalid amount, Horizon error, unreachable Horizon, unreadable response, zero-amount records.
+- **Testnet check (22 Dec 2026)**: 100 XLM strict-send → 215.6040614 USDC (direct, rate 2.1560406); 10 USDC strict-receive ← 4.6381234 XLM (direct). Testnet order books do not track real prices.
+
+## [Instawards W1 · D1] Refuse a repeated intent and add is_recorded — #287
+- **Contract** (`zk/verifier/src/lib.rs`): after `require_auth`, `shielded_transfer` checks a persistent `VerifierKey::Recorded(sha256(xdr(intent_id)))` entry. If it exists the call fails with the typed `VerifierError::AlreadyRecorded` (contract error `#1`) and publishes nothing; otherwise it sets the entry, extends its TTL once to the network maximum and publishes the event as before.
+- **Key choice**: the key is the SHA-256 of the XDR encoding of `intent_id` (soroban-sdk 22 has no `String` → `Bytes` conversion), so it is 32 bytes whatever the id's length. It covers every sender, as the SOW specifies; the accepted trade-off is that an account that learns an id before it is recorded could use it up. Callers never compute it: they use `is_recorded`.
+- **`is_recorded(intent_id) -> bool`**: new read-only entrypoint, no authorization required.
+- **App** (`lib/stellar/contract-errors.ts`, `lib/stellar/client.ts`): simulation runs the contract, so `buildAndSubmitPrivatePayment` maps `Error(Contract, #1)` from `prepareTransaction` to `IntentAlreadyRecordedError` (an `AppError` 409, `retryable = false`) and submits nothing. `createPayment` submits before it writes, so a refusal creates no payment row and no watcher job, and is not retried; the route releases the Idempotency-Key reservation as for any failure, and a retry of an already-created payment with the same key still returns the original payment.
+- **Seed** (`prisma/seed.ts`, `lib/demo/replay.ts`): the contract refuses the fixed sample intent id on a second on-chain seed, so `SEED_ONCHAIN=true` now gives the sample payment a new `intent_seed_demo_usd_php_…` id per run and updates the same row. Offline seeds keep the fixed id.
+- **Tests**: contract tests for the refused second call (typed error, no event), a different intent still recorded, `is_recorded` before/after, and the TTL extension; app tests for the error matcher and for `createPayment` not creating a row or retrying on a refusal.
+- **Deploy order**: this changes the contract the app calls. Promote to `staging` only together with the testnet deployment and `ZK_CONTRACT_ID` switch (#289), same as #285.
+
+## [Instawards W1 · D1] Contract tests in CI: unauthorized call, repeated intent, normal path — #288
+- **CI** (`.github/workflows/ci.yml`): new `contracts` job. Installs a pinned Rust toolchain with the `wasm32v1-none` target, caches cargo, runs `cargo test` in `zk/verifier` (default and `--features pool`) and builds the release WASM, so a broken contract or build fails the PR.
+- **Tests** (`zk/verifier/src/lib.rs`): the matrix now also covers a sender who authorized different arguments (refused) and a refused unauthorized call not using up the intent id; the no-authorization case also checks `is_recorded` stays false. Normal path, wrong signer, repeated intent and `is_recorded` before/after were added with #285 and #287.
+- **Mutation check** (local): removing `require_auth` fails 5 tests; removing the recorded-intent check fails 2.
+- **Setting to change by hand**: make "Contract tests & WASM build" a required check on `develop`, next to the existing ones.
+
+## [Instawards W1 · D2] Path-payment client: send a real testnet path payment — #290
+- **`lib/settlement/path-payment-send.ts`**: `sendPathPaymentStrictSend({ source?, sendAsset, sendAmount, destination, destAsset, destMin, path })` builds, signs (operator key by default) and submits one strict-send, and returns `{ txHash, ledger, sentAmount, receivedAmount }`. `receivedAmount` is read from the transaction result, not from the quote. Nothing in the app calls it yet.
+- **Typed errors**: `NoPathError`, `UnderfundedError`, `UnderDestMinError` (422, nothing sent); `PathPaymentRejectedError` (502) keeps the network's code for any other refusal.
+- **Underfunded is checked before submitting** (balance less open offers, reserve and fee). On testnet an XLM payment the source cannot cover gets `TRY_AGAIN_LATER` and Horizon answers 504, so the result code never arrives.
+- **Never paid twice by accident**: a transaction is submitted once. After a timeout, lost connection or 5xx it is looked up by hash past its 60 s validity; if still unsettled, `PathPaymentOutcomeUnknownError` carries the hash, and callers must check it before paying again. This can take a bit over a minute, so call it from the worker rather than a request.
+- **Testnet check (23 Dec 2026)**: `scripts/settlement/path-payment-smoke.mjs` sent 10 XLM and delivered 21.1793985 USDC to a new account, tx `f99fd088519df36efcecadda5697408d68f4a7d85244246dc8a9a8a2e1ef1a1f` (`docs/instawards/week-1-evidence.md`). The three refusals were also produced live.
+
+## [Instawards W1 · D1] Build, deploy to testnet and publish the updated contract — #289
+- **New testnet contract** `CDIKKMLDGIFZQ4ZIQ674FHYTQ2PW6IQDGAGFIFZZUWEXAYZTLZ7PI25H`, code hash `797ffbf046283bd9eeefc284162b93e9b555dea5772da7a86555da9223992d6f`, with sender authorization (#285) and the repeated-intent refusal and `is_recorded` (#287). Recorded in `zk/deploy.json`, which now keeps replaced contracts under `previous`.
+- **`zk/scripts/verifier-deploy.mjs`**: builds, uploads and deploys, checks `is_recorded` answers, and rewrites the manifest. Refuses any network but testnet and changes no environment variable.
+- **`zk/scripts/verifier-evidence.mjs`**: sends a normal payment, a repeated intent and an unauthorized call as real transactions and fails if any outcome differs. Results and links are in `docs/instawards/week-1-evidence.md`.
+- **Checked against the new contract**: the app's `buildAndSubmitPrivatePayment` and event decoding, its 409 on a repeat, and `pnpm zk:demo` (valid proof accepted, tampered one rejected).
+- **Deploy order**: until the switch below, the live app used the previous contract. Set `ZK_CONTRACT_ID` to the new id on `web` and `worker` **together with** promoting this code to `staging`: the old app cannot call the new contract, nor the new app the old one. Rolling back needs both the old id and the old app version.
+- **Switched over on 23 Dec 2026**: `ZK_CONTRACT_ID` and this code went live together. First live payment through the new contract: tx `af69e8908892a024f6a2b45ca02258a894e412a4455e2eb68792652a0f5a67ca`, settled.
+
+## [Fix] Wallet logos in the claim picker, and the Trexure logo when logged out
+- **Wallet logos**: the CSP (`img-src 'self' data:`) blocked the wallet kit's third-party images. `GET /api/claim/wallet-icons/[id]` now serves them from our origin; the CSP is unchanged. The URL comes from a fixed list (`lib/wallet/wallet-icons.ts`), only PNGs up to 200 KB pass, and results are cached for a day. A new wallet in the kit needs a line in that list.
+- **Trexure logo**: middleware redirected `/logo.png` to `/login` without a workspace session, so the logo and favicon were broken on login, claim and portal pages. It is now public.
+
+## [Security] Dependency updates: Next.js, Stellar SDK dependencies, wallet kit
+- **Audit result**: `pnpm audit` goes from 10 critical / 92 high / 98 moderate / 13 low to 0 / 0 / 1 / 0 (`cron-parser`, inside BullMQ 5). Next.js 16.2.9 → 16.5.3, zod 4.4.3 → 4.6.7, axios → 1.23.0, sharp → 0.35.6, vitest 3 → 5.
+- **Why now**: two Next.js denial-of-service advisories apply to any app with server actions, which the public login and signup pages use.
+- **Overrides** (`pnpm.overrides`): `toml`, `effect`, `mysql2`, `es-toolkit`, `semver` 7 and the wallet kit's own `zod` are pinned to patched versions, because the packages that bring them in have not updated yet. Drop each one when its parent does. The HOT wallet SDK (NEAR and Solana code, about 130 packages) is removed from the wallet kit: our picker never loads that wallet, and it brought in `elliptic`, `uuid` 8 and `stream-json`. Offering HOT wallet later means removing that override.
+- **HR packages** (`lib/hr/employees.ts`): a compensation package now takes at most 50 items; the list had no limit.
+- **Visible change**: the wallet picker lists Freighter under its new name, **Varial**, and adds the wallets new in kit 2.8.0 (MetaMask, Scopuly, GHOSTSIG). The existing Freighter extension is detected through the same `@stellar/freighter-api`.
+- **vitest 5**: files run one at a time (`maxWorkers: 1`), as before. Constructor mocks must be `function`s, not arrow functions.
+
+## [Security] BullMQ 5 → 6
+- Clears the last `pnpm audit` advisory (`cron-parser` 4, which BullMQ 5 needs). The audit now reports no known vulnerabilities.
+- **SPP reconcile schedule** (`lib/queue/index.ts`): BullMQ 6 removed repeatable jobs, so the 5-minute pass is now a job scheduler. Startup deletes the schedule BullMQ 5 left in Redis; otherwise the pass would run twice every 5 minutes.
+- **Hand-over tested on one Redis**: jobs queued by BullMQ 5 (immediate and delayed) run once under 6, retries with our custom backoff work, and going back to 5 still processes jobs queued by 6.
+
+## [Fix] Shielded pool sync on testnet's current protocol
+- **Crash**: `syncPoolLeaves` (`lib/pool/sync.ts`) used the SDK's `getLatestLedger()`, which also decodes the ledger header. SDK 15.1 cannot decode the header testnet now uses, so pool deposits, claims, batches and payroll on our own pool failed. It now takes the number from `getHealth()`. `zk/scripts/pool-demo.mjs` has the same change.
+- **Incomplete history**: the RPC keeps deposit events for about 7 days. With older ones gone, the off-chain tree has the wrong root: claims fail, and a new deposit could not be withdrawn. The sync now compares the events with the contract's own deposit counter and answers 503 "Shielded pool unavailable" if any are missing.
+- **Replaced pool**: `CCEQ6AY2…LKDH` had 10 deposits and none of their events were left, so it could not be used any more. The SPP rail is not affected.
+
+## [Ops] Fresh shielded pool on testnet (23 Dec 2026)
+- **New pool** `CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX`: same code (wasm `e60b7cd3…`), empty, 16 slots. Recorded in `zk/pool-deploy.json`; the `POOL_CONTRACT_ID` default in `lib/env.ts`, `.env.example` and the README follow it.
+- **Checked first on a throwaway pool**: a 10 XLM deposit, a claim to a new account and a refused second claim (`pnpm pool:demo`), so the new pool keeps all 16 slots.
+- **Deploy order**: set `POOL_CONTRACT_ID` on `web` and `worker` together with promoting this code. Claim links issued for the old pool do not work on the new one.
+- **Limits**: 16 payouts in total, and it becomes unavailable about 7 days after its first deposit, when the RPC drops that event. Keeping deposits in the database would remove the second limit.
+
+## [Fix] Payments made at the same moment no longer get stuck
+- **Problem**: every workspace's payments are signed by one platform account, and Stellar takes one waiting transaction per account. The others got `TRY_AGAIN_LATER`, which the code ignored: it polled for 30 s and then saved the payment as sent, with ledger 0. It stayed PENDING for good.
+- **One at a time** (`lib/stellar/signer-lock.ts`): submissions take turns through a Redis lock per signing account, across `web` and `worker`. Each takes about 5 s. After 60 s of waiting the caller gets 503 "Network busy" and nothing is sent.
+- **Only applied transactions count as sent** (`lib/stellar/submit.ts`): `TRY_AGAIN_LATER` sends the same signed transaction again (it can be applied at most once), a stale sequence number rebuilds it, and an expired transaction is a 503 "Not sent". Used by payments, pool deposits and pool claims. If a deposit's result cannot be confirmed, its note is still returned, because it is the only way to get the money back.
+- **watch-onchain** now really retries up to `MAX_WATCH_ATTEMPTS`; the queue stopped at 5, so a payment without an event was never marked FAILED.
+- **Checked on testnet**: five payments and one pool payment submitted at the same moment were all applied, in 8 to 32 s.
+- **Not covered**: `lib/settlement/path-payment-send.ts` signs with the same account by default but nothing calls it yet; wrap it in `withSignerLock` when it is wired in. The SPP rail's own CLI submissions (off by default) are unchanged. Payments already stuck are not repaired.
+
+## [Fix] Payroll tax tables are loaded on every deploy
+- **Problem**: on the live app, previewing a payroll answered "No SSS rule set is on file for PH". The schedules were only loaded by the one-time demo seed, which had run there before payroll existed.
+- **Fix**: `scripts/release.sh` now runs `pnpm db:seed:statutory` (`prisma/seed-statutory.ts`) after the migrations. It loads only the four PH schedules and can be repeated safely. A new schedule added to `ph-rule-sets.ts` now reaches every environment with its deploy.
+
+## [Fix] Unconfirmed transactions are kept and picked up again
+
+- **Payments**: when the network could not say whether a payment's transaction was applied, the payment was dropped and its `Idempotency-Key` released, so a retry could record a second one. It is now saved as `PENDING` with the transaction hash, and `watch-onchain` confirms it or marks it `FAILED`.
+- **Claims** (`lib/receiver/claim.ts`): a pool withdraw with an unknown outcome leaves its hash on a `PENDING` on-chain leg. The next claim attempt looks it up. If it was applied, that payout is finished (never a second one, and never by the other method); if not, it withdraws again. Simultaneous attempts start one bank payout.
+- **Signer lock** (`lib/stellar/signer-lock.ts`): renewed while the work runs, so a slow submission cannot lose it. Path payments now take it too.
+- **Seed**: exits when done. With `SEED_ONCHAIN=true` the lock's Redis connection kept it, and the deploy running it, alive.
+
+## [Fix] Unconfirmed wallet claims settle without a retry
+
+- **Problem**: a wallet claim the network was slow to confirm was only finished when the recipient claimed again. Someone who already has the money has no reason to, so the payment stayed unsettled.
+- **Fix** (`lib/receiver/claim-reconcile.ts`): the worker's new `claim-reconcile` job looks at these claims every 5 minutes for 7 days. If Horizon says the withdraw was applied, the claim is settled as a retry would have done it: on-chain leg, spent nullifier (read from the transaction), receipt and notification. If it failed, is unknown or cannot be looked up, nothing changes and the recipient can still claim.
+- **Races**: the job only writes if the claim is still the one it looked up, so it never overrides a recipient who is retrying.
+- **Not covered**: unconfirmed bank claims. Their payout still has to be made and the bank details are not stored, so they need the retry.
+
+## [Fix] Nine fixes from the Week 1 alpha test
+
+- **Privacy wording**: the payment page, website and README said the public ledger hides the amount. It does not: the amount and asset are plain arguments of `shielded_transfer`. The page now shows the amount as public and lists only the company and recipient as hidden.
+- **Sign-up**: an error keeps the workspace name and username. The password is never sent back.
+- **Receipt on the payment page**: the Export PDF button that did nothing is gone. The working Proof of payment (PDF) button now appears as soon as the payment settles, without a refresh.
+- **PDFs** (`lib/reports/pdf.ts`, `lib/pdf/receipt.ts`): rows grow with their text, so long hashes no longer print over the next line.
+- **Times** (`components/ui/Timestamp.tsx`): the dashboard, payments, batches and advances show the reader's own time, as Activity already did, instead of the server's time without a label.
+- **Bank claim result**: one status, and it says the bank payout is simulated.
+- **Smaller**: wider amount field when onboarding an employee, Batch payments is highlighted on the new-batch page, and the Activity filter text no longer runs under its arrow.

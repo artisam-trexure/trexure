@@ -4,9 +4,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { mockSimulate, mockGetAccount, ContractMock } = vi.hoisted(() => ({
   mockSimulate: vi.fn(),
   mockGetAccount: vi.fn(async () => ({})),
-  ContractMock: vi.fn().mockImplementation((id: string) => ({
-    call: vi.fn(() => ({ __op: `call:${id}` })),
-  })),
+  ContractMock: vi.fn().mockImplementation(function (id: string) {
+    return { call: vi.fn(() => ({ __op: `call:${id}` })) };
+  }),
 }));
 
 vi.mock("@stellar/stellar-sdk", () => {

@@ -5,6 +5,7 @@ import { forTenant } from "@/lib/db";
 import { renderReceiptPdf } from "@/lib/pdf/receipt";
 import { putObject, getSignedDownloadUrl } from "@/lib/storage";
 import { problem, AppError } from "@/lib/http/problem";
+import { track } from "@/lib/analytics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export async function POST(
     await db.receipt.update({ where: { id: payment.receipt.id }, data: { pdfKey: key } });
 
     const url = await getSignedDownloadUrl(key, 600);
+    track("receipt_downloaded", { tenantId: user.tenantId, userId: user.id });
     return NextResponse.json({ url }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

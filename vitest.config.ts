@@ -7,9 +7,13 @@ loadDotenv();
 export default defineConfig({
   test: {
     environment: "node",
+    // Never send product analytics from tests, whatever the local .env says (#291).
+    env: { ENABLE_ANALYTICS: "false" },
     globals: false,
     pool: "forks",
-    poolOptions: { forks: { singleFork: true } },
+    // One file at a time: integration suites share one Postgres and Redis.
+    maxWorkers: 1,
+    fileParallelism: false,
     // Co-located unit tests (lib/**, app/**, middleware.test.ts) plus the
     // integration suites under test/ and tests/.
     include: ["**/*.test.ts", "**/*.test.tsx"],

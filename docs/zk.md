@@ -61,10 +61,11 @@ Env: `ZK_CONTRACT_ID` (from `zk/deploy.json`), a funded `STELLAR_SOURCE_SECRET`,
 
 ## The `shielded_transfer` entrypoint (new-payment path)
 
-The same deployed contract also exposes `shielded_transfer(intent_id, amount,
-source_asset, commitment)` — a **commitment recorder** used by new-payment
+The same deployed contract also exposes `shielded_transfer(sender, intent_id,
+amount, source_asset, commitment)` — a **commitment recorder** used by new-payment
 submission (`buildAndSubmitPrivatePayment`). It publishes a contract event with
-`topics = (intent_id,)` and `data = commitment` (the payment's `proofHash`);
+`topics = (intent_id,)` and `data = (sender, commitment)` (the commitment is the
+payment's `proofHash`; contracts deployed before #285 published it alone);
 the watch-onchain worker confirms the payment from that event. It does NOT move
 tokens and keeps no note/nullifier state — it anchors the payment intent
 on-chain honestly without claiming to be a privacy pool.
@@ -77,22 +78,24 @@ services). A stale id keeps hitting the pre-fix "non-existent contract function
 shielded_transfer" failure even though `pnpm zk:demo` (which reads `deploy.json`)
 still passes, so the drift is easy to miss.
 
-**Scope / trust:** `shielded_transfer` has no `require_auth` and no replay/dedup
-guard, and the watcher trusts the first matching event's commitment
-unconditionally. This is acceptable for the demo — `intent_id` is a 128-bit
-`randomBytes(16)` value (not guessable) and no funds move through this
-entrypoint — but a production version should authenticate the caller and compare
-the event's commitment against the payment's stored `proofHash` before accepting
-it, so a third party who learns an `intent_id` can't publish a forged
-confirmation.
+**Scope / trust:** `sender` must authorize the call (`require_auth`, #285), and
+the watcher accepts only events recorded by the platform operator account. Each
+`intent_id` can be recorded once, whoever the sender is (#287): a repeat fails
+with `VerifierError::AlreadyRecorded` (contract error `#1`) and publishes no
+event. `is_recorded(intent_id)` reads that state and needs no authorization. An
+account that learns an id before it is recorded could use it up, which refuses
+that payment; ids are random 128-bit values, and the payment can be made again
+with a new one. The record's TTL is extended once, when it is created, to the
+network maximum (about 180 days on testnet). No funds move through this entrypoint.
 
-## Rebuild the verifier (optional)
+## Redeploy the verifier (testnet)
 ```bash
-cd zk/verifier && stellar contract build
-stellar contract deploy --wasm target/wasm32v1-none/release/groth16_verifier.wasm \
-  --source <funded-key> --network testnet
-# update zk/deploy.json + ZK_CONTRACT_ID
+node --env-file=.env zk/scripts/verifier-deploy.mjs     # build, upload, deploy, rewrite zk/deploy.json
+node --env-file=.env zk/scripts/verifier-evidence.mjs   # normal payment, refused repeat, refused unauthorized call
 ```
+Then switch `ZK_CONTRACT_ID` on `web` and `worker`. If the contract interface changed, do it together with the
+app version that needs it: the wrong pairing makes payment creation fail. `zk/deploy.json` keeps replaced
+contracts under `previous` for rollback.
 
 ## Honesty
 The circuit is intentionally minimal (knowledge-of-opening of a commitment) — the

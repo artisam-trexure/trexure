@@ -1,6 +1,7 @@
 import "server-only";
 import { config as loadDotenv } from "dotenv";
 import { z } from "zod";
+import { StrKey } from "@stellar/stellar-sdk";
 
 // Next.js loads .env for the app, but standalone entrypoints (worker, prisma
 // seed, tests) need it loaded explicitly. Safe to call repeatedly.
@@ -38,6 +39,14 @@ const EnvSchema = z.object({
   STELLAR_HORIZON_URL: z.string().url(),
   STELLAR_SOURCE_SECRET: z.string().min(1),
   ZK_CONTRACT_ID: z.string().min(1),
+  // Issuer of the USDC the settlement leg quotes and pays in (#286). Default is
+  // Circle's testnet USDC; mainnet is out of scope for the sprint.
+  SETTLEMENT_USDC_ISSUER: z
+    .string()
+    .refine((v) => StrKey.isValidEd25519PublicKey(v), {
+      message: "SETTLEMENT_USDC_ISSUER must be a G… account id",
+    })
+    .default("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"),
   // ZK proving mode for `shield` (#46). "live" generates a REAL Groth16 proof
   // (snarkjs BLS12-381, local — no network) and stores a real-commitment
   // proofHash that verify-proof can check on-chain; "fallback" uses the labeled
@@ -67,6 +76,12 @@ const EnvSchema = z.object({
   // env var is required to run/deploy.
   EMAIL_PROVIDER: z.enum(["mock", "resend"]).default("mock"),
   EMAIL_FROM: z.string().min(1).default("Trexure <noreply@trexure.example>"),
+  // Product analytics (#291). Server-side PostHog capture, off by default. The
+  // project key is PostHog's public project key (phc_…); host is the region's
+  // ingestion host (US https://us.i.posthog.com, EU https://eu.i.posthog.com).
+  ENABLE_ANALYTICS: boolFromString.default(false),
+  POSTHOG_KEY: z.string().regex(/^phc_[A-Za-z0-9]+$/, "POSTHOG_KEY must be a PostHog project key (phc_…)").optional(),
+  POSTHOG_HOST: z.string().url().default("https://us.i.posthog.com"),
   // Gate for brand-new payment submission (#32). Defaults ON now that the
   // shielded_transfer contract is deployed (#31/#36) and the create→SETTLED
   // loop runs end-to-end on testnet (#40). Set "false" as a deploy-time kill
@@ -78,7 +93,7 @@ const EnvSchema = z.object({
   ENABLE_POOL_RAIL: boolFromString.default(false),
   // Deployed ShieldedPool contract (P5, #64). Defaults to the demo deployment
   // recorded in zk/pool-deploy.json; override per environment.
-  POOL_CONTRACT_ID: z.string().min(1).default("CCEQ6AY2L6WGTRRMQF73FTRWVGOXSDTNY6AMVRJLZRPYSQKWKFNALKDH"),
+  POOL_CONTRACT_ID: z.string().min(1).default("CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX"),
 
   // Stellar Private Payments rail (#266, spike #223). Master gate; defaults OFF.
   // When on, the app shells out to the `spp` CLI (JSON mode) as a single

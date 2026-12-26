@@ -2,10 +2,12 @@ import "server-only";
 import type { Job } from "bullmq";
 import { prisma } from "../../lib/db";
 import { env } from "../../lib/env";
-import { getContractEvents } from "../../lib/stellar/client";
+import { getContractEvents, operatorAddress, recentStartLedger } from "../../lib/stellar/client";
 import { reconcileQueue, QUEUE } from "../../lib/queue";
+import { MAX_WATCH_ATTEMPTS } from "../../lib/queue/watch-attempts";
 
-export const MAX_WATCH_ATTEMPTS = 10;
+export { MAX_WATCH_ATTEMPTS };
+
 export const MAX_BACKOFF_MS = 60_000;
 
 export function watchOnchainBackoff(attemptsMade: number): number {
@@ -23,14 +25,20 @@ export async function processWatchOnchain(job: Job<{ paymentId: string }>): Prom
 
   const existing = payment.legs.find((l) => l.legType === "ONCHAIN");
   const contractId = existing?.contractId ?? env.ZK_CONTRACT_ID;
-  const startLedger = existing?.ledger ?? 0;
+  // No ledger: the submission was sent but not confirmed. The RPC refuses a start at 0.
+  const startLedger = existing?.ledger || (await recentStartLedger());
 
   const events = await getContractEvents({
     contractId,
     topic: payment.intentId, // intent id is the on-chain join key, carried in the contract event topic/data (not a tx memo — Soroban rejects classic memos)
     startLedger,
   });
-  const match = events[0];
+  // #285: the contract accepts any sender that authorizes the call, so anyone can
+  // record an event for a known intent id under their own address. Only the
+  // operator's events count. A sender-less event comes from a pre-#285 contract,
+  // which cannot emit the new shape (and the new contract cannot emit the old one).
+  const operator = operatorAddress();
+  const match = events.find((e) => e.sender === undefined || e.sender === operator);
 
   if (match) {
     await prisma.paymentLeg.upsert({

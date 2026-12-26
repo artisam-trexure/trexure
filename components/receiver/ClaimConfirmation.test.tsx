@@ -26,13 +26,17 @@ describe("ClaimConfirmation (#190)", () => {
   it("ends the bank cash-out on '₱{amount} received'", () => {
     render(<ClaimConfirmation result={bankResult} />);
     expect(screen.getByText("₱1250.00 received")).toBeTruthy();
-    expect(screen.getByText("The payout is settling to your bank account.")).toBeTruthy();
+    // One status only, and never presented as a real bank transfer.
+    expect(screen.getByText("Paid")).toBeTruthy();
+    expect(screen.queryByText(/settling/i)).toBeNull();
+    expect(screen.getByText(/bank payout is simulated/i)).toBeTruthy();
   });
 
   it("confirms a wallet payout landed in the recipient's wallet", () => {
     render(<ClaimConfirmation result={walletResult} />);
     expect(screen.getByText("120.0000000 XLM sent to your wallet")).toBeTruthy();
     expect(screen.getByText("The funds are in your Stellar wallet now.")).toBeTruthy();
+    expect(screen.queryByText(/simulated/i)).toBeNull();
   });
 
   it("falls back gracefully when no destination amount is present", () => {

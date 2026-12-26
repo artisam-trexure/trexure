@@ -21,6 +21,11 @@ HostError, but the pool still has to be **redeployed** to accept new deposits.
 > `Withdraw(4)` and its Groth16 vk; MiMC's ~19M CPU/level caps a deposit at depth 5
 > — depth 6 ≈ 115M exceeds Soroban's 100M/tx budget). Tracked separately.
 
+**Also run it** when the app answers `503 "Shielded pool unavailable"`: the RPC keeps deposit
+events for about 7 days, and once any deposit of the current pool is older than that, its claims
+can no longer be verified. The script's `note` assumes the pool filled up; correct it in
+`zk/pool-deploy.json` if that was not the reason.
+
 ## Prerequisites
 
 - `stellar` CLI installed and configured for testnet.

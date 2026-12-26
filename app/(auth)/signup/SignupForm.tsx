@@ -48,6 +48,7 @@ export function SignupForm(): JSX.Element {
             type={f.type}
             autoComplete={f.autoComplete}
             required
+            defaultValue={state.values?.[f.id]}
             aria-invalid={state.fieldErrors?.[f.id] ? true : undefined}
             className="bg-surface border border-outline rounded-lg px-4 py-2.5 text-body-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none"
           />

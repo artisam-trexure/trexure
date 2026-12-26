@@ -5,6 +5,7 @@ import { forTenant } from "../db";
 import { shield } from "../zk";
 import { buildShieldPayload } from "./shield-payload";
 import { buildAndSubmitPrivatePayment } from "../stellar/client";
+import { TransactionOutcomeUnknownError } from "../stellar/submit";
 import { QUEUE, watchOnchainQueue, reconcileQueue } from "../queue";
 import { corridorFor, type CreatePaymentInput, type ListPaymentsQuery } from "../validation/payments";
 import { AppError } from "../http/problem";
@@ -89,6 +90,13 @@ export async function createPayment(
     amount: input.amount,
     sourceAsset: input.sourceAsset,
     commitment: shielded.proofHash,
+  }).catch((err: unknown) => {
+    // It may have been applied, so it must not be lost: keep the payment, without
+    // a ledger, and let watch-onchain confirm it or mark it FAILED. Failing here
+    // would release the Idempotency-Key, and a retry would pay a second time.
+    if (!(err instanceof TransactionOutcomeUnknownError)) throw err;
+    logger.warn({ intentId, txHash: err.txHash }, "payment sent but not confirmed; left to the watcher");
+    return { txHash: err.txHash, ledger: null, contractId: env.ZK_CONTRACT_ID };
   });
 
   // 3. Persist Payment + ONCHAIN leg. tenantId is injected by the forTenant() extension

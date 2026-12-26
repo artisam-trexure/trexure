@@ -7,6 +7,7 @@ import Link from "next/link";
 import { requireSession } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { getPoolBatchDetail } from "@/lib/pool/batch-data";
+import { Timestamp } from "@/components/ui/Timestamp";
 import { Icon } from "@/components/ui/Icon";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export default async function PoolBatchDetailPage({
           {batch.count} receiver{batch.count === 1 ? "" : "s"} · {batch.totalSourceAmount} XLM
         </h1>
         <p className="mt-1 text-body-sm text-on-surface-variant">
-          {new Date(batch.createdAt).toLocaleString()} · by {batch.createdByUsername}
+          <Timestamp iso={batch.createdAt} /> · by {batch.createdByUsername}
         </p>
         {user.role === "ADMIN" && (
           <Link

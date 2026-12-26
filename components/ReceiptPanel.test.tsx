@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 
 import { ReceiptPanel } from "@/components/ReceiptPanel";
@@ -40,6 +40,15 @@ describe("ReceiptPanel", () => {
     expect(screen.getByText("FX Rate")).toBeTruthy();
     expect(screen.getByText("Anchor Fee")).toBeTruthy();
     expect(screen.getByText("PH-BANK-1")).toBeTruthy();
+  });
+
+  it("offers Export PDF only where it does something", () => {
+    const { rerender } = render(<ReceiptPanel receipt={fiatReceipt} />);
+    expect(screen.queryByText("Export PDF")).toBeNull();
+    const onExport = vi.fn();
+    rerender(<ReceiptPanel receipt={fiatReceipt} onExport={onExport} />);
+    screen.getByText("Export PDF").click();
+    expect(onExport).toHaveBeenCalledOnce();
   });
 
   it("renders an on-chain-only pool receipt WITHOUT crashing (no fx/fees/fiat)", () => {

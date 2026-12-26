@@ -8,6 +8,7 @@ import { assertCsrf } from "@/lib/auth/csrf";
 import { listEmployees, onboardEmployee, onboardInput } from "@/lib/hr/employees";
 import { problem, AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
+import { track } from "@/lib/analytics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export async function POST(req: Request) {
     }
 
     const employee = await onboardEmployee(session.tenantId, session.id, parsed.data);
+    track("employee_added", { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json({ employee }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

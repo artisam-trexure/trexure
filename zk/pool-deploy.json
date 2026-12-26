@@ -1,12 +1,12 @@
 {
   "network": "testnet",
-  "poolContractId": "CCEQ6AY2L6WGTRRMQF73FTRWVGOXSDTNY6AMVRJLZRPYSQKWKFNALKDH",
+  "poolContractId": "CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX",
   "tokenSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "tokenAsset": "native",
   "depth": 4,
-  "deployLedger": 3665538,
-  "deployTx": "905f79f78e0eeba1a00919d9b83ef1b58f5bcc89a03b4bec9c688469dd8b5814",
-  "initTx": "6966db549d669fe3f534bfcde74fabcb5034876563b21034b6e5ccc204903228",
+  "deployLedger": 6400939,
+  "deployTx": "f488ef5c215f640e02c3e7cacb69e1d3ccc128e3b521b34722a0cba3c5fd5ee4",
+  "initTx": "00e1249504481f8c0bd661db162585b3d59c0e10f1a70cbff01c9b346d52b83a",
   "wasmHash": "e60b7cd300b451c0c24db14e2dfaf577aceffd4c94ad3571bae9a4cc6880eea9",
-  "note": "ShieldedPool redeployed (fresh instance of wasm e60b7cd3…) for a clean 16/16 demo start — supersedes CBTSNKDR… (which replaced CCQRSDCM…, that one hit TreeFull #3 at 16/16 on 2026-07-18). depth-4 tree (#74). Demo-grade trusted setup, testnet only."
+  "note": "ShieldedPool redeployed on 2026-12-23 (fresh instance of wasm e60b7cd3…). Replaces CCEQ6AY2L6WGTRRMQF73FTRWVGOXSDTNY6AMVRJLZRPYSQKWKFNALKDH, which held 10 deposits whose events had aged out of the RPC, so claims could not be verified. depth-4 tree (#74). Demo-grade trusted setup, testnet only."
 }

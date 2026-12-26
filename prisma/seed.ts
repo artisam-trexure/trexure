@@ -4,6 +4,8 @@ import argon2 from "argon2";
 import { PrismaClient } from "../lib/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { deriveCommitment, hexCommitment } from "../lib/zk/commit";
+import { SAMPLE_INTENT_PREFIX, sampleIntentIdForSeed } from "../lib/demo/replay";
+import { env } from "../lib/env";
 import { quoteTargetAmount, quoteFxRate } from "../lib/fx";
 import { buildSampleOnchainLeg } from "../lib/payments/sample-onchain-leg";
 import { seedPhStatutoryRuleSets } from "../lib/payroll/statutory/seed-rule-sets";
@@ -14,7 +16,6 @@ const prisma = new PrismaClient({ adapter });
 
 // Deterministic ids so re-running the seed (and Demo Replay resets) is safe.
 const SEED_TENANT_ID = "seed_tenant_trexure_hq";
-const SAMPLE_INTENT_ID = "intent_seed_demo_usd_php_0001";
 
 // Rich demo dataset (#107). All demo rows use these markers so a re-run is
 // idempotent (deleted then recreated) WITHOUT touching the Demo Replay sample
@@ -154,7 +155,9 @@ async function main() {
 
   // 5) Sample shielded Payment (USD->PHP, $2,500). On-chain leg present, NO
   //    fiat leg yet, so Demo Replay beats 1-2 are ready on first boot and
-  //    beats 3-4 trigger the Mock Anchor payout. Idempotent on intentId.
+  //    beats 3-4 trigger the Mock Anchor payout. A re-run updates the same row;
+  //    an on-chain seed gives it a new intentId, which the contract requires (#287).
+  const sampleIntentId = sampleIntentIdForSeed(env.SEED_ONCHAIN);
   // Shield the payload under the tenant's VIEW KEY (not the master key) so the
   // /decrypt endpoint — which unwraps with loadViewKey — round-trips. Encrypting
   // under the master key here caused a GCM auth-tag failure (500) on decrypt.
@@ -173,11 +176,16 @@ async function main() {
   // proofHash is the REAL ZK public commitment derived from the tenant view key
   // + intentId (commitment = secret^2 + blinding). The /verify-proof endpoint
   // regenerates the Groth16 proof for this commitment and verifies it on-chain.
-  const proofHash = hexCommitment(deriveCommitment(viewKeyMaterial, SAMPLE_INTENT_ID).commitment);
+  const proofHash = hexCommitment(deriveCommitment(viewKeyMaterial, sampleIntentId).commitment);
 
+  const existingSample = await prisma.payment.findFirst({
+    where: { tenantId: tenant.id, intentId: { startsWith: SAMPLE_INTENT_PREFIX } },
+    select: { intentId: true },
+  });
   const payment = await prisma.payment.upsert({
-    where: { intentId: SAMPLE_INTENT_ID },
+    where: { intentId: existingSample?.intentId ?? sampleIntentId },
     update: {
+      intentId: sampleIntentId,
       status: "PENDING",
       shielded: true,
       encryptedPayload: shieldedBlob.ciphertext,
@@ -187,7 +195,7 @@ async function main() {
     },
     create: {
       tenantId: tenant.id,
-      intentId: SAMPLE_INTENT_ID,
+      intentId: sampleIntentId,
       status: "PENDING",
       sourceAsset: "USDC",
       sourceAmount: "2500.00000000",
@@ -207,7 +215,7 @@ async function main() {
   // shielded_transfer testnet tx when SEED_ONCHAIN=true + a funded key, else
   // an offline placeholder — shared with signup so the two can't drift (#45).
   const onchainLeg = await buildSampleOnchainLeg({
-    intentId: SAMPLE_INTENT_ID,
+    intentId: sampleIntentId,
     amount: "2500.00",
     sourceAsset: "USDC",
     proofHash,
@@ -613,7 +621,12 @@ async function seedRichDemo(ctx: { tenantId: string; adminUserId: string; viewKe
 }
 
 main()
-  .then(() => prisma.$disconnect())
+  .then(async () => {
+    await prisma.$disconnect();
+    // An on-chain seed opens a Redis connection (the signer lock), which would
+    // keep this process, and the deploy that runs it, alive forever.
+    process.exit(0);
+  })
   .catch(async (e) => {
     await prisma.$disconnect();
     console.error(e);

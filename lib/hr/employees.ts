@@ -54,7 +54,7 @@ export const packageItemInput = z
 
 export const packageInput = z.object({
   effectiveFrom: z.coerce.date().optional(),
-  items: z.array(packageItemInput).min(1, "a package needs at least one item"),
+  items: z.array(packageItemInput).min(1, "a package needs at least one item").max(50, "a package can have at most 50 items"),
 });
 
 export const onboardInput = z.object({
