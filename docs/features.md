@@ -3641,3 +3641,10 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Times** (`components/ui/Timestamp.tsx`): the dashboard, payments, batches and advances show the reader's own time, as Activity already did, instead of the server's time without a label.
 - **Bank claim result**: one status, and it says the bank payout is simulated.
 - **Smaller**: wider amount field when onboarding an employee, Batch payments is highlighted on the new-batch page, and the Activity filter text no longer runs under its arrow.
+
+## [Instawards W2 · D2] Slippage policy: minimum received for a settlement quote — #320
+- **`lib/settlement/slippage.ts`** (pure, integer stroops): `minReceived(amount, bps)` is the least that may arrive, rounded **up** to the stroop so rounding never loosens the limit; `slippageOf(expected, received)` is `(expected − received) / expected` at 7 places, negative when more arrived than expected, rounded so a loss is never understated.
+- **Env**: `SETTLEMENT_MAX_SLIPPAGE_BPS`, a whole number from 1 to 500, default 100 (1%), so a 100 USDC payment never settles below 99 USDC. Anything else stops the app at start with a message naming the variable. The default means no Railway change is needed.
+- **Limitation**: the limit is relative to the exchange's own quote. It bounds what changes between quoting and sending, not whether the quote was fair; there is no check against an outside reference price.
+- The smoke script uses the module instead of its own arithmetic. The payment flow does not call it yet (#321).
+- **Testnet check (28 Dec 2026)**: 10 XLM → 16.1063839 USDC, minimum 15.9453201, slippage 0, tx `19ade490516457d9a07825cd92f0151aa61c70f89afa3373ebbd40346df62712`.

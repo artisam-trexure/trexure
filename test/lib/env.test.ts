@@ -55,3 +55,33 @@ describe("env ZK_PROVING", () => {
     await expect(import("../../lib/env")).rejects.toThrow(/ZK_PROVING/);
   });
 });
+
+describe("env SETTLEMENT_MAX_SLIPPAGE_BPS", () => {
+  const original = process.env.SETTLEMENT_MAX_SLIPPAGE_BPS;
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.SETTLEMENT_MAX_SLIPPAGE_BPS;
+    else process.env.SETTLEMENT_MAX_SLIPPAGE_BPS = original;
+    vi.resetModules();
+  });
+
+  it("defaults to 100 (1%)", async () => {
+    delete process.env.SETTLEMENT_MAX_SLIPPAGE_BPS;
+    vi.resetModules();
+    const { env } = await import("../../lib/env");
+    expect(env.SETTLEMENT_MAX_SLIPPAGE_BPS).toBe(100);
+  });
+
+  it.each(["1", "500"])("accepts %s", async (value) => {
+    process.env.SETTLEMENT_MAX_SLIPPAGE_BPS = value;
+    vi.resetModules();
+    const { env } = await import("../../lib/env");
+    expect(env.SETTLEMENT_MAX_SLIPPAGE_BPS).toBe(Number(value));
+  });
+
+  it.each(["0", "501", "-1", "1.5", "1%", ""])("stops the app at start on %j", async (value) => {
+    process.env.SETTLEMENT_MAX_SLIPPAGE_BPS = value;
+    vi.resetModules();
+    await expect(import("../../lib/env")).rejects.toThrow(/SETTLEMENT_MAX_SLIPPAGE_BPS must be/);
+  });
+});

@@ -2,6 +2,7 @@ import "server-only";
 import { config as loadDotenv } from "dotenv";
 import { z } from "zod";
 import { StrKey } from "@stellar/stellar-sdk";
+import { MAX_SLIPPAGE_BPS, MIN_SLIPPAGE_BPS } from "./settlement/slippage";
 
 // Next.js loads .env for the app, but standalone entrypoints (worker, prisma
 // seed, tests) need it loaded explicitly. Safe to call repeatedly.
@@ -47,6 +48,16 @@ const EnvSchema = z.object({
       message: "SETTLEMENT_USDC_ISSUER must be a G… account id",
     })
     .default("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"),
+  // How much less than the quoted amount a settlement may deliver, in basis
+  // points (#320). 100 = 1%: a 100 USDC payment never settles below 99 USDC.
+  SETTLEMENT_MAX_SLIPPAGE_BPS: z
+    .string()
+    .regex(/^\d+$/, "SETTLEMENT_MAX_SLIPPAGE_BPS must be a whole number of basis points")
+    .transform(Number)
+    .refine((v) => v >= MIN_SLIPPAGE_BPS && v <= MAX_SLIPPAGE_BPS, {
+      message: `SETTLEMENT_MAX_SLIPPAGE_BPS must be from ${MIN_SLIPPAGE_BPS} to ${MAX_SLIPPAGE_BPS} (100 = 1%)`,
+    })
+    .default(100),
   // ZK proving mode for `shield` (#46). "live" generates a REAL Groth16 proof
   // (snarkjs BLS12-381, local — no network) and stores a real-commitment
   // proofHash that verify-proof can check on-chain; "fallback" uses the labeled
