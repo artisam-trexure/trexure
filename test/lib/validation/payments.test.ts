@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createPaymentSchema, listPaymentsQuerySchema, corridorFor } from "../../../lib/validation/payments";
+import { createPaymentFormSchema } from "../../../lib/validation/payment-ui";
 
 describe("createPaymentSchema", () => {
   const valid = {
@@ -27,6 +28,33 @@ describe("createPaymentSchema", () => {
   it("rejects a zero or negative amount", () => {
     expect(() => createPaymentSchema.parse({ ...valid, amount: "0" })).toThrow();
     expect(() => createPaymentSchema.parse({ ...valid, amount: "-5.00" })).toThrow();
+  });
+
+  it("accepts USDC and XLM, and rejects any other asset", () => {
+    expect(createPaymentSchema.parse({ ...valid, sourceAsset: "XLM" }).sourceAsset).toBe("XLM");
+    for (const sourceAsset of ["EURC", "usdc", "USDC:GABC", ""]) {
+      expect(() => createPaymentSchema.parse({ ...valid, sourceAsset })).toThrow(/must be USDC or XLM/);
+      expect(() => createPaymentFormSchema.parse({ ...valid, sourceAsset })).toThrow(/Choose USDC or XLM/);
+    }
+  });
+
+  it("accepts 7 decimal places and rejects 8, in the API and the form", () => {
+    for (const schema of [createPaymentSchema, createPaymentFormSchema]) {
+      expect(schema.parse({ ...valid, amount: "1.0000001" }).amount).toBe("1.0000001");
+      expect(() => schema.parse({ ...valid, amount: "1.00000001" })).toThrow(/at most 7 decimal places/);
+    }
+  });
+
+  it("gives a malformed amount only the format message, in the API and the form", () => {
+    for (const amount of ["1,500.00", "abc"]) {
+      for (const [schema, message] of [
+        [createPaymentSchema, "amount must be a non-negative decimal string"],
+        [createPaymentFormSchema, "Amount must be a positive decimal"],
+      ] as const) {
+        const { error } = schema.safeParse({ ...valid, amount });
+        expect(error?.issues.map((i) => i.message)).toEqual([message]);
+      }
+    }
   });
 
   it("rejects a missing required field", () => {

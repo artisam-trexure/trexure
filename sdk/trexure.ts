@@ -34,9 +34,9 @@ export class TrexureApiError extends Error {
 export interface CreatePaymentInput {
   /** Opaque label for the recipient (name, invoice id, …). */
   recipientRef: string;
-  /** Positive decimal string, e.g. "1500.00". */
+  /** Positive decimal string with at most 7 decimal places, e.g. "1500.00". */
   amount: string;
-  sourceAsset: string;
+  sourceAsset: "USDC" | "XLM";
   targetCurrency: string;
   anchorId: string;
   memo?: string;

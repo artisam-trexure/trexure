@@ -3648,3 +3648,16 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Limitation**: the limit is relative to the exchange's own quote. It bounds what changes between quoting and sending, not whether the quote was fair; there is no check against an outside reference price.
 - The smoke script uses the module instead of its own arithmetic. The payment flow does not call it yet (#321).
 - **Testnet check (28 Dec 2026)**: 10 XLM → 16.1063839 USDC, minimum 15.9453201, slippage 0, tx `19ade490516457d9a07825cd92f0151aa61c70f89afa3373ebbd40346df62712`.
+
+## [Instawards W2 · D2] USDC payments settle with a real path payment — #321
+- **What moves**: with `ENABLE_USDC_SETTLEMENT=true`, `createPayment` for a USDC payment swaps the operator's XLM through Stellar's built-in exchange and delivers the USDC to `SETTLEMENT_ACCOUNT`, a platform-owned testnet account standing in for the payout provider. XLM payments, and every payment with the flag off (the default), behave as before.
+- **`lib/settlement/settle.ts`**: trustline check → `quoteStrictReceive` for the payment's amount → `minReceived` (#320) → one `sendPathPaymentStrictSend`. It runs after the proof is made and **before** the commitment is recorded, so a refusal leaves no payment, no contract call and no job.
+- **`lib/settlement/trustline.ts`**: `assertCanReceive(account, asset, amount)` has a typed 422 for each case: account missing, no trustline, trustline not authorized, limit too low (open offers counted). USDC from another issuer does not count. If Horizon cannot be read it is a 502, not "no trustline".
+- **`PaymentSettlement`** (migration `add_payment_settlement`, only adds): status, assets, amount sent, expected, minimum and received, limit, path, tx hash, ledger. One per payment, scoped to the workspace through the payment.
+- **Reconcile**: a payment with a settlement does not reach `SETTLED` until that settlement is `CONFIRMED`.
+- **Validation** (API and form): the source asset is `USDC` or `XLM`, and an amount has at most 7 decimal places. Before, the API took any text and any number of decimals.
+- **`scripts/settlement/setup-settlement-account.mjs`**: creates and funds the account, adds the trustline and prints the address. Safe to run again. The secret goes to `~/.trexure/settlement-account.testnet.secret`, readable only by that user, and the app never needs it.
+- **Switching it on** (after #322): run the setup script, set `SETTLEMENT_ACCOUNT` to the printed address and `ENABLE_USDC_SETTLEMENT=true` on `web` and `worker`, and keep XLM in the operator account. The app refuses to start with the flag on and no account.
+- **Do not switch it on before #322**: if the swap succeeds and the record call then fails, or the swap's outcome is unclear, no payment is saved yet (the log has the swap's hash) and a retry would pay again.
+- **Creating a USDC payment takes about 10 seconds** with the flag on (swap, then record).
+- **Testnet check (28 Dec 2026)**, local app and worker: 10 USDC, swap `ba9d1744ab4cc7472ef24fbfdf7d6bdcee87551565de8c7707ae2c9c96783459`, record `d034d133365227ffcc5a801032ebca595e4ed65f6b3b90bc13d95f59e1c77955`, `SETTLED`. The PHP payout is simulated.

@@ -29,6 +29,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { AppError } from "../http/problem";
 import { assetToString, parseAsset, type SettlementAsset } from "./assets";
+import { balanceStroops, horizonRequest, type HorizonBody } from "./horizon";
 import { fromStroops, NoPathError, toStroops } from "./path-payment";
 
 export type SendPathPaymentArgs = {
@@ -101,7 +102,6 @@ export class PathPaymentOutcomeUnknownError extends AppError {
   }
 }
 
-const REQUEST_TIMEOUT_MS = 30_000;
 /** The network cannot apply the transaction later than this. */
 const TX_VALID_SECONDS = 60;
 /** Lookups go on this long past the validity: time for the last ledger to close and reach Horizon. */
@@ -109,31 +109,8 @@ const LOOKUP_MARGIN_SECONDS = 15;
 /** Stellar's base reserve (0.5 XLM), held per account entry. */
 const BASE_RESERVE = 5_000_000n;
 
-type HorizonBody = Record<string, unknown> & { extras?: { result_xdr?: string } };
-type HorizonReply = { status: number; body: HorizonBody | null };
-
 const asAsset = (a: SettlementAsset | string): SettlementAsset => (typeof a === "string" ? parseAsset(a) : a);
 const toSdkAsset = (a: SettlementAsset): Asset => (a.type === "native" ? Asset.native() : new Asset(a.code, a.issuer));
-
-/** Status and JSON body, or null when Horizon could not be reached or read. */
-async function request(fetchImpl: typeof fetch, url: string, init: RequestInit = {}): Promise<HorizonReply | null> {
-  try {
-    const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    const text = await res.text();
-    let body: HorizonBody | null = null;
-    try {
-      body = JSON.parse(text) as HorizonBody;
-    } catch {
-      // A proxy error page: the status alone decides.
-    }
-    return { status: res.status, body };
-  } catch {
-    return null;
-  }
-}
-
-/** Horizon's decimal string → stroops; unlike `toStroops`, zero is fine. */
-const balanceStroops = (v: unknown): bigint => BigInt(String(v ?? "0.0000000").replace(".", ""));
 
 /** What the account can spend of `asset`: its balance less open offers, and for XLM less reserve and fee. */
 function spendable(account: HorizonBody, asset: SettlementAsset): bigint {
@@ -182,7 +159,7 @@ export async function sendPathPaymentStrictSend(
 
   const { withSignerLock } = await import("../stellar/signer-lock");
   return withSignerLock(source.publicKey(), async () => {
-    const account = await request(fetchImpl, `${base}/accounts/${source.publicKey()}`);
+    const account = await horizonRequest(fetchImpl, `${base}/accounts/${source.publicKey()}`);
     const sequence = account?.body?.sequence;
     if (account?.status === 404) throw new PathPaymentRejectedError("source account not found");
     if (account?.status !== 200 || typeof sequence !== "string") {
@@ -233,7 +210,7 @@ export async function sendPathPaymentStrictSend(
       }
     };
 
-    const sent = await request(fetchImpl, `${base}/transactions`, {
+    const sent = await horizonRequest(fetchImpl, `${base}/transactions`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: new URLSearchParams({ tx: tx.toXDR() }).toString(),
@@ -252,7 +229,7 @@ export async function sendPathPaymentStrictSend(
     const lookUntil = (Number(tx.timeBounds!.maxTime) + LOOKUP_MARGIN_SECONDS) * 1000;
     do {
       await new Promise((r) => setTimeout(r, opts.pollIntervalMs ?? 3_000));
-      const found = await request(fetchImpl, `${base}/transactions/${txHash}`);
+      const found = await horizonRequest(fetchImpl, `${base}/transactions/${txHash}`);
       if (found?.status === 200 && typeof found.body?.result_xdr === "string") {
         return settle(found.body.result_xdr, found.body.ledger);
       }

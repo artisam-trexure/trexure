@@ -6,7 +6,9 @@ const h = vi.hoisted(() => ({
   submit: vi.fn(),
   paymentCreate: vi.fn(),
   queueAdd: vi.fn(),
+  settle: vi.fn(),
 }));
+const env = vi.hoisted(() => ({ ENABLE_YIELD: false, ZK_CONTRACT_ID: "CENV", ENABLE_USDC_SETTLEMENT: false }));
 
 vi.mock("@/lib/db", () => ({
   forTenant: () => ({
@@ -28,7 +30,8 @@ vi.mock("@/lib/queue", () => ({
   reconcileQueue: { add: vi.fn() },
 }));
 vi.mock("@/lib/fx", () => ({ quoteTargetAmount: () => "84000.00" }));
-vi.mock("@/lib/env", () => ({ env: { ENABLE_YIELD: false, ZK_CONTRACT_ID: "CENV" } }));
+vi.mock("@/lib/env", () => ({ env }));
+vi.mock("@/lib/settlement/settle", () => ({ settleInUsdc: h.settle }));
 vi.mock("@/lib/yield/sweep", () => ({ sweepIn: vi.fn() }));
 vi.mock("@/lib/log", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -39,13 +42,14 @@ import { TransactionNotAppliedError, TransactionOutcomeUnknownError } from "../s
 const input = {
   recipientRef: "Acme Inc",
   amount: "1500.00",
-  sourceAsset: "USDC",
+  sourceAsset: "USDC" as const,
   targetCurrency: "PHP",
   anchorId: "anchor_1",
 };
 
 beforeEach(() => {
   Object.values(h).forEach((fn) => fn.mockReset());
+  env.ENABLE_USDC_SETTLEMENT = false;
 });
 
 describe("createPayment — contract refusal (#287)", () => {
@@ -88,5 +92,40 @@ describe("createPayment — unconfirmed submission", () => {
     h.submit.mockRejectedValue(new TransactionNotAppliedError("txexpired"));
     await expect(createPayment("t1", input)).rejects.toMatchObject({ status: 503 });
     expect(h.paymentCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("createPayment — USDC settlement (#321)", () => {
+  const settlement = { status: "CONFIRMED", txHash: "swap1", ledger: 9 };
+  beforeEach(() => {
+    env.ENABLE_USDC_SETTLEMENT = true;
+    h.settle.mockResolvedValue(settlement);
+    h.submit.mockResolvedValue({ txHash: "abc", ledger: 10, contractId: "CC" });
+    h.paymentCreate.mockResolvedValue({ id: "pay_1", status: "PENDING" });
+  });
+
+  it("makes one path payment before recording the commitment, and saves it with the payment", async () => {
+    await createPayment("t1", input);
+    expect(h.settle).toHaveBeenCalledExactlyOnceWith("1500.00");
+    expect(h.settle.mock.invocationCallOrder[0]!).toBeLessThan(h.submit.mock.invocationCallOrder[0]!);
+    expect(h.paymentCreate.mock.calls[0]![0].data.settlement).toEqual({ create: settlement });
+  });
+
+  it("records and saves nothing when the settlement is refused", async () => {
+    h.settle.mockRejectedValue(new Error("no trustline"));
+    await expect(createPayment("t1", input)).rejects.toThrow("no trustline");
+    expect(h.submit).not.toHaveBeenCalled();
+    expect(h.paymentCreate).not.toHaveBeenCalled();
+    expect(h.queueAdd).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an XLM payment", true, "XLM" as const],
+    ["the flag off", false, "USDC" as const],
+  ])("moves no value for %s", async (_name, flag, sourceAsset) => {
+    env.ENABLE_USDC_SETTLEMENT = flag;
+    await createPayment("t1", { ...input, sourceAsset });
+    expect(h.settle).not.toHaveBeenCalled();
+    expect(h.paymentCreate.mock.calls[0]![0].data).not.toHaveProperty("settlement");
   });
 });

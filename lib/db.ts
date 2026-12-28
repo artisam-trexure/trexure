@@ -48,7 +48,7 @@ const DIRECT_TENANT_MODELS = new Set([
   "StatutoryLiability",
 ]);
 // Models scoped through their parent Payment relation (no own tenantId column).
-const RELATION_TENANT_MODELS = new Set(["PaymentLeg", "Receipt"]);
+const RELATION_TENANT_MODELS = new Set(["PaymentLeg", "PaymentSettlement", "Receipt"]);
 
 const NO_WHERE_OPS = new Set(["create", "createMany"]);
 

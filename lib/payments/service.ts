@@ -13,6 +13,7 @@ import { quoteTargetAmount } from "../fx";
 import { env } from "../env";
 import { logger } from "../log";
 import { sweepIn } from "../yield/sweep";
+import { settleInUsdc } from "../settlement/settle";
 import type { Prisma } from "../generated/prisma/client";
 
 export type PaymentListItem = {
@@ -81,7 +82,13 @@ export async function createPayment(
   //    Enclave reads (sender/recipient/asset/amount). See buildShieldPayload.
   const shielded = await shield(buildShieldPayload(input, { tenantName, intentId }));
 
-  // 2. Submit the Soroban tx. The intentId — the reconciliation join key — is the
+  // 2. Move the value (#321): a USDC payment delivers real USDC to the settlement
+  //    account. Before the commitment is recorded, so a refusal (no trustline, no
+  //    path, below the minimum) throws here and leaves nothing behind.
+  const settlement =
+    env.ENABLE_USDC_SETTLEMENT && input.sourceAsset === "USDC" ? await settleInUsdc(input.amount) : null;
+
+  // 3. Submit the Soroban tx. The intentId — the reconciliation join key — is the
   //    first contract-call argument; the watch-onchain worker matches on contract
   //    events, never on a tx memo. The proofHash rides along as the recorded
   //    commitment so the event watch-onchain consumes carries the real value.
@@ -94,12 +101,18 @@ export async function createPayment(
     // It may have been applied, so it must not be lost: keep the payment, without
     // a ledger, and let watch-onchain confirm it or mark it FAILED. Failing here
     // would release the Idempotency-Key, and a retry would pay a second time.
-    if (!(err instanceof TransactionOutcomeUnknownError)) throw err;
+    if (!(err instanceof TransactionOutcomeUnknownError)) {
+      // Keeping such a payment is #322; until then the log is its only trace.
+      if (settlement) {
+        logger.error({ intentId, settlementTxHash: settlement.txHash, err }, "USDC settled, but the payment was not recorded");
+      }
+      throw err;
+    }
     logger.warn({ intentId, txHash: err.txHash }, "payment sent but not confirmed; left to the watcher");
     return { txHash: err.txHash, ledger: null, contractId: env.ZK_CONTRACT_ID };
   });
 
-  // 3. Persist Payment + ONCHAIN leg. tenantId is injected by the forTenant() extension
+  // 4. Persist Payment + ONCHAIN leg (+ settlement). tenantId is injected by the forTenant() extension
   //    at runtime, and the AES-derived Bytes are Node Buffers — both reasons the data is
   //    asserted to the Prisma input type (see Phase 0/2 notes on Bytes + tenant scoping).
   const data = {
@@ -125,14 +138,15 @@ export async function createPayment(
         contractId: onchain.contractId,
       },
     },
+    ...(settlement ? { settlement: { create: settlement } } : {}),
   } as unknown as Prisma.PaymentUncheckedCreateInput;
 
   const payment = await db.payment.create({ data });
 
-  // 4. Enqueue watch-onchain for the worker (Phase 5 consumes it).
+  // 5. Enqueue watch-onchain for the worker (Phase 5 consumes it).
   await watchOnchainQueue.add(QUEUE.WATCH_ONCHAIN, { paymentId: payment.id });
 
-  // 5. Treasury Float Yield (#161 P2): sweep the eligible idle balance into the
+  // 6. Treasury Float Yield (#161 P2): sweep the eligible idle balance into the
   //    yield asset. Flag-gated (default off → pure no-op) and best-effort — a
   //    sweep failure must NEVER fail the payment; the funds simply stay liquid.
   let status = payment.status;

@@ -14,7 +14,7 @@ export async function tryReconcile(
 ): Promise<"SETTLED" | "WAITING" | "FAILED"> {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
-    include: { legs: true },
+    include: { legs: true, settlement: true },
   });
   if (!payment) return "WAITING";
 
@@ -35,6 +35,8 @@ export async function tryReconcile(
   // watch-onchain job resolved from the shared intentId. Require BOTH present.
   if (!onchain || !fiat) return "WAITING";
   if (onchain.status !== "CONFIRMED") return "WAITING";
+  // A payment that moves real value (#321) also waits for that transfer.
+  if (payment.settlement && payment.settlement.status !== "CONFIRMED") return "WAITING";
   if (fiat.status !== "RECEIVED" && fiat.status !== "CONFIRMED") return "WAITING";
 
   // Corridor must match — never settle on amount alone.

@@ -168,9 +168,11 @@ components:
           description: Opaque label for the recipient (name, invoice id, …).
         amount:
           type: string
-          description: Positive decimal string, e.g. "1500.00".
+          pattern: '^\d+(\.\d{1,7})?$'
+          description: Positive decimal string with at most 7 decimal places, e.g. "1500.00".
         sourceAsset:
           type: string
+          enum: [USDC, XLM]
           example: USDC
         targetCurrency:
           type: string

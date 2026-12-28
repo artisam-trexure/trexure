@@ -58,6 +58,16 @@ const EnvSchema = z.object({
       message: `SETTLEMENT_MAX_SLIPPAGE_BPS must be from ${MIN_SLIPPAGE_BPS} to ${MAX_SLIPPAGE_BPS} (100 = 1%)`,
     })
     .default(100),
+  // Settle USDC payments with a real path payment (#321): the operator swaps XLM
+  // and the USDC goes to SETTLEMENT_ACCOUNT. Off by default: it moves value.
+  ENABLE_USDC_SETTLEMENT: boolFromString.default(false),
+  // The platform's testnet account that receives settled USDC, standing in for
+  // the payout provider. Public address only; its secret never reaches the app.
+  // Create it with scripts/settlement/setup-settlement-account.mjs.
+  SETTLEMENT_ACCOUNT: z
+    .string()
+    .refine((v) => StrKey.isValidEd25519PublicKey(v), { message: "SETTLEMENT_ACCOUNT must be a G… account id" })
+    .optional(),
   // ZK proving mode for `shield` (#46). "live" generates a REAL Groth16 proof
   // (snarkjs BLS12-381, local — no network) and stores a real-commitment
   // proofHash that verify-proof can check on-chain; "fallback" uses the labeled
@@ -147,6 +157,9 @@ const EnvSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1),
   S3_FORCE_PATH_STYLE: boolFromString,
+}).refine((v) => !v.ENABLE_USDC_SETTLEMENT || v.SETTLEMENT_ACCOUNT !== undefined, {
+  path: ["SETTLEMENT_ACCOUNT"],
+  message: "SETTLEMENT_ACCOUNT is required when ENABLE_USDC_SETTLEMENT is true",
 });
 
 const parsed = EnvSchema.safeParse(process.env);

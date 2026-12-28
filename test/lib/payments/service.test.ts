@@ -66,7 +66,7 @@ describe("createPayment", () => {
   it("generates a unique intentId per payment", async () => {
     const { tenantId } = await seedTenant("Acme");
     const { createPayment } = await import("../../../lib/payments/service");
-    const base = { recipientRef: "r", amount: "10.00", sourceAsset: "USDC", targetCurrency: "PHP", anchorId: "a" };
+    const base = { recipientRef: "r", amount: "10.00", sourceAsset: "USDC" as const, targetCurrency: "PHP", anchorId: "a" };
     const a = await createPayment(tenantId, base);
     const b = await createPayment(tenantId, base);
     expect(a.intentId).not.toBe(b.intentId);
