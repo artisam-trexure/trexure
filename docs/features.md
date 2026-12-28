@@ -3582,6 +3582,12 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Wallet logos**: the CSP (`img-src 'self' data:`) blocked the wallet kit's third-party images. `GET /api/claim/wallet-icons/[id]` now serves them from our origin; the CSP is unchanged. The URL comes from a fixed list (`lib/wallet/wallet-icons.ts`), only PNGs up to 200 KB pass, and results are cached for a day. A new wallet in the kit needs a line in that list.
 - **Trexure logo**: middleware redirected `/logo.png` to `/login` without a workspace session, so the logo and favicon were broken on login, claim and portal pages. It is now public.
 
+## [Fix] API keys work on the public payments API
+- **Problem**: middleware answered 401 to every `/api/*` request without a session cookie, so the API-key calls in `docs/api/quickstart.md` and `sdk/trexure.ts` never reached the code that checks the key. Route tests missed it because they call the handlers directly.
+- **Fix** (`middleware.ts`): a request with a `Bearer` header now reaches the two routes whose handlers accept a key, `/api/payments` and `/api/payments/{id}/receipt`. The handler still checks the key, so an invalid or revoked one gets a 401. Every other route still needs a session.
+- **Creating a payment** (`lib/zk`): `shield` read the workspace from the session, so it also refused API-key calls. `createPayment` now passes the workspace it was given, which is the authenticated one in both cases.
+- **Checked** on a local production build with `sdk/trexure.ts` and real keys: list, receipt and create work; invalid and revoked keys get 401; another workspace's receipt is 404.
+
 ## [Security] Dependency updates: Next.js, Stellar SDK dependencies, wallet kit
 - **Audit result**: `pnpm audit` goes from 10 critical / 92 high / 98 moderate / 13 low to 0 / 0 / 1 / 0 (`cron-parser`, inside BullMQ 5). Next.js 16.2.9 → 16.5.3, zod 4.4.3 → 4.6.7, axios → 1.23.0, sharp → 0.35.6, vitest 3 → 5.
 - **Why now**: two Next.js denial-of-service advisories apply to any app with server actions, which the public login and signup pages use.

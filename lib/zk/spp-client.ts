@@ -11,7 +11,6 @@ import {
 } from "@stellar/stellar-sdk";
 
 import { env } from "@/lib/env";
-import { requireSession } from "@/lib/auth/session";
 import { loadViewKey } from "@/lib/crypto/viewkey";
 import { AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
@@ -35,12 +34,11 @@ export async function isSppAvailable(): Promise<boolean> {
  * Resolve the symmetric note-encryption key `shield` uses. In the forked-SPP
  * model this is the tenant's viewing key held by the proving context; here it
  * is the same persistent tenant view key that POST /api/payments/[id]/decrypt
- * later uses to unwrap the payload. Resolved from the AUTHENTICATED tenant —
- * `shield` is only ever called inside a tenant request.
+ * later uses to unwrap the payload. `tenantId` must come from an authenticated
+ * session or API key, never from request input.
  */
-export async function getShieldKey(): Promise<Buffer> {
-  const session = await requireSession();
-  const vk = await loadViewKey(session.tenantId);
+export async function getShieldKey(tenantId: string): Promise<Buffer> {
+  const vk = await loadViewKey(tenantId);
   if (!vk) {
     throw new AppError(409, "No view key", "Tenant has no view key configured; cannot shield payload");
   }

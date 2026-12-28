@@ -30,7 +30,13 @@ vi.mock("@stellar/stellar-sdk", () => {
   };
 });
 
-import { sppVerifyOnChain } from "@/lib/zk/spp-client";
+const { loadViewKey } = vi.hoisted(() => ({ loadViewKey: vi.fn() }));
+vi.mock("@/lib/crypto/viewkey", () => ({ loadViewKey }));
+// An API-key request has no session: reading one must fail these tests.
+vi.mock("@/lib/auth/session", () => ({ requireSession: vi.fn().mockRejectedValue(new Error("no session")) }));
+
+import { AppError } from "@/lib/http/problem";
+import { getShieldKey, sppVerifyOnChain } from "@/lib/zk/spp-client";
 
 describe("sppVerifyOnChain (REAL on-chain Groth16 verify)", () => {
   beforeEach(() => {
@@ -49,5 +55,21 @@ describe("sppVerifyOnChain (REAL on-chain Groth16 verify)", () => {
   it("throws on simulation error (never silently passes verification)", async () => {
     mockSimulate.mockResolvedValue({ error: "verifier reverted" });
     await expect(sppVerifyOnChain("0xbad")).rejects.toThrow();
+  });
+});
+
+describe("getShieldKey", () => {
+  beforeEach(() => { loadViewKey.mockReset(); });
+
+  it("loads the view key of the workspace it is given, without a session", async () => {
+    const key = Buffer.alloc(32, 7);
+    loadViewKey.mockResolvedValue(key);
+    await expect(getShieldKey("t1")).resolves.toBe(key);
+    expect(loadViewKey).toHaveBeenCalledExactlyOnceWith("t1");
+  });
+
+  it("passes on the refusal for a workspace without a view key", async () => {
+    loadViewKey.mockRejectedValue(new AppError(404, "View key not found"));
+    await expect(getShieldKey("t1")).rejects.toMatchObject({ status: 404 });
   });
 });

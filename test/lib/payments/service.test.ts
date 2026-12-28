@@ -39,6 +39,7 @@ describe("createPayment", () => {
     });
 
     expect(res.status).toBe("PENDING");
+    expect(shield).toHaveBeenCalledWith(expect.objectContaining({ intentId: res.intentId }), tenantId);
     expect(res.intentId).toMatch(/^intent_/);
     expect(addWatch).toHaveBeenCalledWith("watch-onchain", { paymentId: res.id });
     // The on-chain submission records the payment's proofHash as the commitment (#31).

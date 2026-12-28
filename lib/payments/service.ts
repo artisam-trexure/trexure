@@ -80,7 +80,7 @@ export async function createPayment(
 
   // 1. Shield the true payload in the canonical display shape the Internal
   //    Enclave reads (sender/recipient/asset/amount). See buildShieldPayload.
-  const shielded = await shield(buildShieldPayload(input, { tenantName, intentId }));
+  const shielded = await shield(buildShieldPayload(input, { tenantName, intentId }), tenantId);
 
   // 2. Move the value (#321): a USDC payment delivers real USDC to the settlement
   //    account. Before the commitment is recorded, so a refusal (no trustline, no
