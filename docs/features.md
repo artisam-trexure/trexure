@@ -3696,3 +3696,13 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **API keys** work as before: a key belongs to the workspace and has no role.
 - **Screens**: controls a role cannot use are hidden, and their pages answer "not found", like Reports.
 - **Guard test** (`test/api/role-checks.test.ts`): tries every role on every guarded action, and fails when any handler, reads included, has no role check and is not a listed exception.
+
+## [Instawards W2 · D1] A payment is confirmed only by its own commitment — #325
+- **Problem**: the watcher took the operator's first event for an intent and overwrote the stored `proofHash` with the event's value, so a mismatch was hidden. The chain webhook ignored a different hash, filled in a missing one and accepted any contract.
+- **`lib/reconcile/commitment.ts`**: one check for both. The event's commitment must equal the stored one, and its contract, when the event names it, must be the one the payment was recorded on. An event never changes `proofHash`.
+- **Watcher**: looks for the operator's event with the right commitment. If the operator's events all differ, the payment is `FAILED` at once, because the contract takes an intent only once. No confirmed leg, no reconcile job. Events from other senders are still ignored, and no event still means trying again.
+- **Webhook**: a mismatch is answered with 200 and marked processed, and changes nothing else. The watcher decides about the payment.
+- **Audit**: `payment.commitment_mismatch` with both hashes, the transaction and the reason. Activity shows it as "On-chain record does not match the payment" (`lib/audit/labels.ts`).
+- **No stored commitment**: such a payment cannot be verified, so it is not confirmed. Every payment the app creates has one.
+- **Not covered**: a payment that moved USDC and then fails this check keeps its `CONFIRMED` settlement. Getting that money back needs a person; the audit entry is the flag.
+- **Testnet check**: `docs/instawards/week-2-evidence.md`.

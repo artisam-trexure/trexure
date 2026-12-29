@@ -41,6 +41,16 @@ worker's code was run on what was left.
 
 The settlement account went from 17.0000001 to 18.0000001 USDC: one swap.
 
+## D1: a payment is confirmed only by its own commitment
+
+Two 1 USDC payments recorded on 30 Dec 2026 from a development machine, then checked by the worker's code. For the second, the
+hash stored in the local database was changed on purpose after the transaction, so the real event no longer matched it.
+
+| Payment | Commitment on-chain | Commitment stored | Transaction | After the worker |
+|---|---|---|---|---|
+| Normal | `0x20084ac9…4e5f` | the same | [`21c3b9ee…9568`](https://stellar.expert/explorer/testnet/tx/21c3b9ee5836d9174989a1831ee88ef8d214c6840f9a74afe5512f03e8bd9568), ledger 6507701 | `ONCHAIN_CONFIRMED` |
+| Changed | `0x0c4625e1…3430` | `0x00000000…0000` | [`1852a776…2970`](https://stellar.expert/explorer/testnet/tx/1852a77674a9b2fbc22c84e9be53cb1254cedefb39ecfdf00177885449e02970), ledger 6507702 | `FAILED`, on-chain leg not confirmed, stored hash unchanged, audit entry with both hashes |
+
 ## D4: the client library is on npm
 
 | | |
