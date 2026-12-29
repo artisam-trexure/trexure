@@ -5,7 +5,7 @@ import next from "eslint-config-next";
 const eslintConfig = [
   ...next,
   {
-    ignores: ["lib/generated/**", ".next/**", "dist/**", "node_modules/**"],
+    ignores: ["lib/generated/**", ".next/**", "**/dist/**", "node_modules/**"],
   },
 ];
 

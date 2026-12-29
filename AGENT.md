@@ -76,7 +76,7 @@ lib/                 server-side domain code (all `import "server-only"` where i
 worker/              BullMQ worker entrypoint + jobs (watch-onchain, reconcile, spp-*)
 prisma/              schema.prisma, migrations/, seed.ts
 zk/                  Soroban contracts (zk/verifier), circuits, deploy manifests, scripts
-sdk/                 TypeScript client for the public payments API
+sdk/                 @trexure/sdk: TypeScript client for the public payments API (npm; docs/sdk-release.md)
 homepage/            static marketing site (trexure-landing service)
 docs/                feature log, runbooks, deploy, CI notes, SPP integration
 test/, tests/        integration suites (tenant isolation, demo flows, crypto)

@@ -3678,3 +3678,9 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Limitation**: reloading the page gives a new key. After a crash the payment is in the list as pending; the form's messages say to check there first.
 - **`scripts/settlement/refused-swap.mjs`**: makes a real refused swap on testnet and checks that the settlement balance did not change. Evidence: `docs/instawards/week-2-evidence.md`.
 - **`ENABLE_USDC_SETTLEMENT`** may now be switched on; the steps are in the #321 entry. It is still off by default.
+
+## [Instawards W2 · D4] Client library packaged for npm as `@trexure/sdk` — #323
+- **`sdk/package.json`**: version 0.1.0, MIT, ES module with type definitions, Node 18+, no dependencies. Only the build output, README and licence are packed. `sdk/` stays outside the pnpm workspace, so the lockfile and the Railway builds do not change.
+- **Public text**: the README is written for npm (install, a receipt in under ten lines, retries, errors, keys never in a browser, testnet only) with full links to the public repo. Internal issue numbers and wording are gone from everything that ships. The client's methods are unchanged.
+- **`pnpm sdk:check`** (`scripts/sdk-pack-check.mjs`): builds, packs, checks the packed files, installs the tarball in an empty project, compiles the README's examples and runs one against a local mock server. Passes on Node 18, 22 and 24.
+- **Not published yet**: an owner of the `trexure` npm organisation publishes by hand with 2FA; steps in `docs/sdk-release.md`.

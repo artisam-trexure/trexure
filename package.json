@@ -23,6 +23,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "sdk:check": "node scripts/sdk-pack-check.mjs",
     "test:responsive": "node test/e2e/responsive.mjs",
     "release": "bash scripts/release.sh",
     "ci": "pnpm typecheck && pnpm lint && pnpm test && pnpm audit --audit-level=high",
