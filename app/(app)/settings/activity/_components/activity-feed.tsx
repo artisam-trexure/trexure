@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState, type JSX } from "react";
 
 import type { AuditEntryView } from "@/lib/audit/feed";
+import { actionLabel } from "@/lib/audit/labels";
 import { TableScroll } from "@/components/ui/TableScroll";
 import { Hash } from "@/components/ui/Hash";
 import { Timestamp } from "@/components/ui/Timestamp";
@@ -97,7 +98,7 @@ export function ActivityFeed({
         >
           <option value="">All actions</option>
           {actions.map((a) => (
-            <option key={a} value={a}>{a}</option>
+            <option key={a} value={a}>{actionLabel(a)}</option>
           ))}
         </select>
       </div>
@@ -125,7 +126,7 @@ export function ActivityFeed({
                     <Timestamp iso={e.createdAt} />
                   </td>
                   <td className={td}>{e.actor ?? <span className="text-on-surface-variant">system</span>}</td>
-                  <td className={`${td} font-mono`}>{e.action}</td>
+                  <td className={`${td} font-mono`}>{actionLabel(e.action)}</td>
                   <td className={`${td} text-on-surface-variant`}>{e.target ? <Hash value={e.target} /> : "—"}</td>
                 </tr>
               ))}
