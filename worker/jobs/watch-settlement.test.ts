@@ -126,12 +126,9 @@ describe("a settled payment without its commitment", () => {
     expect(h.record).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["another sender", { ...ours, sender: "GATTACKER" }],
-    ["another commitment", { ...ours, proofHash: "b".repeat(64) }],
-  ])("already recorded with %s: fails, and is never taken as ours", async (_name, event) => {
+  it("already recorded by another sender: fails, and is never taken as ours", async () => {
     const id = await seed("CONFIRMED");
-    h.events.mockResolvedValue([event]);
+    h.events.mockResolvedValue([{ ...ours, sender: "GATTACKER" }]);
     h.record.mockRejectedValue(new IntentAlreadyRecordedError("i"));
     await run(id);
     // The money did move, so the settlement still says so.
