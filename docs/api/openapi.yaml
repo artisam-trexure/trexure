@@ -27,7 +27,8 @@ paths:
       description: >
         Create a payment for the API key's tenant. Also usable from an interactive
         session (CSRF-gated); API-key calls bypass CSRF and are rate-limited per
-        tenant. An optional `Idempotency-Key` header dedupes retries.
+        tenant. An optional `Idempotency-Key` header dedupes retries for
+        24 hours: the same key with the same body returns the first payment.
       requestBody:
         required: true
         content:
@@ -41,14 +42,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Payment"
+        "200":
+          description: This `Idempotency-Key` already created a payment; its id is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
         "401":
           description: Missing or invalid API key.
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+        "409":
+          description: >
+            A payment with this `Idempotency-Key` was already submitted and may still be
+            in progress. Check the payments list before using a new key.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "422":
-          description: Invalid payment body.
+          description: Invalid payment body, or an `Idempotency-Key` already used with a different body.
           content:
             application/problem+json:
               schema:

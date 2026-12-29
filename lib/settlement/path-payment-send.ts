@@ -11,7 +11,7 @@
  * gives no clear answer (timeout, lost connection, 5xx) the payment may still
  * have been applied, so it is looked up by hash; if that does not settle it,
  * `PathPaymentOutcomeUnknownError` carries the hash and callers must not pay again
- * before checking it.
+ * before checking it. `lookupPathPayment` does that check later.
  *
  * Payments from one source take turns with everything else that account signs
  * (see lib/stellar/signer-lock.ts), so this needs Redis.
@@ -28,7 +28,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 import { AppError } from "../http/problem";
-import { assetToString, parseAsset, type SettlementAsset } from "./assets";
+import { assetLabel, parseAsset, plainAmount, type SettlementAsset } from "./assets";
 import { balanceStroops, horizonRequest, type HorizonBody } from "./horizon";
 import { fromStroops, NoPathError, toStroops } from "./path-payment";
 
@@ -61,25 +61,34 @@ export type SendOptions = {
   horizonUrl?: string;
   /** Injected for tests; defaults to global fetch. */
   fetchImpl?: typeof fetch;
+  /**
+   * Called with the signed transaction's hash just before it is submitted, so the
+   * caller can store it first. If it throws, nothing is sent.
+   */
+  beforeSubmit?: (txHash: string) => Promise<void>;
   /** Delay between lookups after an unclear submission. Default 3 s. */
   pollIntervalMs?: number;
 };
 
 /** The source cannot cover the amount (plus its reserve and fee). */
 export class UnderfundedError extends AppError {
-  constructor(account: string, sendAsset: SettlementAsset, amount: string) {
-    super(422, "Insufficient balance", `${account} cannot cover ${amount} ${assetToString(sendAsset)}.`);
+  constructor(readonly account: string, sendAsset: SettlementAsset, amount: string) {
+    super(
+      422,
+      "Insufficient balance",
+      `The paying account cannot cover ${plainAmount(amount)} ${assetLabel(sendAsset)}, so nothing was sent.`,
+    );
     this.name = "UnderfundedError";
   }
 }
 
-/** The exchange would have delivered less than `destMin`; nothing was sent. */
+/** The exchange would have delivered less than `destMin`; nothing was sent. `txHash` is the refused transaction. */
 export class UnderDestMinError extends AppError {
-  constructor(destAsset: SettlementAsset, destMin: string) {
+  constructor(destAsset: SettlementAsset, destMin: string, readonly txHash: string) {
     super(
       422,
       "Below minimum received",
-      `The exchange would deliver less than ${destMin} ${assetToString(destAsset)}, so nothing was sent.`,
+      `The exchange would deliver less than ${plainAmount(destMin)} ${assetLabel(destAsset)}, so nothing was sent.`,
     );
     this.name = "UnderDestMinError";
   }
@@ -193,7 +202,13 @@ export async function sendPathPaymentStrictSend(
     const txHash = tx.hash().toString("hex");
 
     const settle = (resultXdr: string, ledger: unknown): PathPaymentResult => {
-      const outcome = decodeResult(resultXdr);
+      let outcome: ReturnType<typeof decodeResult>;
+      try {
+        outcome = decodeResult(resultXdr);
+      } catch {
+        // It may have been applied; an unreadable result must not look like a refusal.
+        throw new PathPaymentOutcomeUnknownError(txHash);
+      }
       if ("received" in outcome) {
         return { txHash, ledger: Number(ledger), sentAmount: sendAmount, receivedAmount: outcome.received };
       }
@@ -204,12 +219,13 @@ export async function sendPathPaymentStrictSend(
         case "txInsufficientBalance":
           throw new UnderfundedError(source.publicKey(), sendAsset, sendAmount);
         case "pathPaymentStrictSendUnderDestmin":
-          throw new UnderDestMinError(destAsset, destMin);
+          throw new UnderDestMinError(destAsset, destMin, txHash);
         default:
           throw new PathPaymentRejectedError(outcome.code);
       }
     };
 
+    await opts.beforeSubmit?.(txHash);
     const sent = await horizonRequest(fetchImpl, `${base}/transactions`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
@@ -236,4 +252,40 @@ export async function sendPathPaymentStrictSend(
     } while (Date.now() < lookUntil);
     throw new PathPaymentOutcomeUnknownError(txHash);
   });
+}
+
+/** What became of a path payment whose submission was unclear. */
+export type PathPaymentLookup =
+  | { status: "applied"; ledger: number; receivedAmount: string }
+  /** Nothing moved, and nothing will: refused by the network, or expired without being applied. */
+  | { status: "failed"; reason: string }
+  /** Horizon cannot be asked, or its answer does not settle it yet. Ask again later. */
+  | { status: "unavailable" };
+
+/**
+ * Look up a path payment by hash. `signedBefore` is a time by which it had been
+ * signed: "not found" counts as "not applied" only once Horizon has a ledger
+ * that closed after a transaction signed then would have expired.
+ */
+export async function lookupPathPayment(
+  txHash: string,
+  signedBefore: Date,
+  opts: Pick<SendOptions, "horizonUrl" | "fetchImpl"> = {},
+): Promise<PathPaymentLookup> {
+  const base = (opts.horizonUrl ?? (await import("../env")).env.STELLAR_HORIZON_URL).replace(/\/$/, "");
+  const fetchImpl = opts.fetchImpl ?? fetch;
+
+  // Before the lookup: a ledger read afterwards could have closed in between.
+  const ledgers = await horizonRequest(fetchImpl, `${base}/ledgers?order=desc&limit=1`);
+  const found = await horizonRequest(fetchImpl, `${base}/transactions/${txHash}`);
+  if (found?.status === 200 && typeof found.body?.result_xdr === "string") {
+    const outcome = decodeResult(found.body.result_xdr);
+    return "received" in outcome
+      ? { status: "applied", ledger: Number(found.body.ledger), receivedAmount: outcome.received }
+      : { status: "failed", reason: outcome.code };
+  }
+  const latest = (ledgers?.body?._embedded as { records?: Array<{ closed_at?: string }> } | undefined)?.records?.[0];
+  const closedAt = Date.parse(latest?.closed_at ?? "");
+  const expired = closedAt > signedBefore.getTime() + TX_VALID_SECONDS * 1000; // false when closedAt is NaN
+  return found?.status === 404 && expired ? { status: "failed", reason: "expired" } : { status: "unavailable" };
 }

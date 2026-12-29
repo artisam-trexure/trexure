@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type { JSX } from "react";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth/session";
@@ -55,7 +56,7 @@ export default async function NewPaymentPage(): Promise<JSX.Element> {
         </p>
       </div>
       <div className="bg-surface border border-outline-variant rounded-xl p-8 shadow-xl shadow-black/5">
-        <NewPaymentForm anchors={anchors} />
+        <NewPaymentForm anchors={anchors} idempotencyKey={randomUUID()} />
       </div>
     </div>
   );

@@ -52,6 +52,25 @@ describe("idempotency cache", () => {
     expect(again).toEqual({ reserved: false, existing: "pay_final" });
   });
 
+  it("reports the same key with a different request, while in flight and after (#322)", async () => {
+    const { reserveIdempotent, setCachedIdempotent, IDEM_PENDING } = await import("../../lib/idempotency");
+    const reserve = (fingerprint: string) => reserveIdempotent("payments:t1", "fp", undefined, fingerprint);
+    await reserve("a");
+    expect(await reserve("a")).toEqual({ reserved: false, existing: IDEM_PENDING, mismatch: false });
+    expect(await reserve("b")).toMatchObject({ reserved: false, mismatch: true });
+    await setCachedIdempotent("payments:t1", "fp", "pay_1", 60, "a");
+    expect(await reserve("a")).toEqual({ reserved: false, existing: "pay_1", mismatch: false });
+    expect(await reserve("b")).toMatchObject({ reserved: false, mismatch: true });
+  });
+
+  it("accepts a value stored without a fingerprint, as before #322", async () => {
+    const { reserveIdempotent, setCachedIdempotent } = await import("../../lib/idempotency");
+    await setCachedIdempotent("payments:t1", "old", "pay_old");
+    const again = await reserveIdempotent("payments:t1", "old", undefined, "a");
+    expect(again.existing).toBe("pay_old");
+    expect(again.mismatch).toBeFalsy();
+  });
+
   it("releaseIdempotent clears the reservation so a retry can proceed", async () => {
     const { reserveIdempotent, releaseIdempotent } = await import("../../lib/idempotency");
     await reserveIdempotent("payments:t1", "k");

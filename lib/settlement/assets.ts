@@ -39,6 +39,15 @@ export function assetToString(a: SettlementAsset): string {
   return a.type === "native" ? "native" : `${a.code}:${a.issuer}`;
 }
 
+/** An asset for people: `XLM` or its code, without the issuer. */
+export const assetLabel = (a: SettlementAsset): string => (a.type === "native" ? "XLM" : a.code);
+
+/** An amount for people: at least 2 decimal places, no other trailing zeros ("99.0000000" → "99.00"). */
+export function plainAmount(amount: string): string {
+  const [whole, frac = ""] = amount.split(".");
+  return `${whole}.${frac.replace(/0+$/, "").padEnd(2, "0")}`;
+}
+
 /** USDC issued by `issuer` (the settlement asset; issuer from SETTLEMENT_USDC_ISSUER). */
 export function usdc(issuer: string): SettlementAsset {
   return parseAsset(`USDC:${issuer}`);

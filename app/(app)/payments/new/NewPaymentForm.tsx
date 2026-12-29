@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, type JSX } from "react";
+import { useActionState, useState, type JSX } from "react";
 import { createPaymentAction, type CreateState } from "./actions";
 
 const INITIAL: CreateState = { error: null };
@@ -29,12 +29,22 @@ function Field({
 
 const INPUT = "bg-surface border border-outline rounded-lg px-4 py-2.5 text-body-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none";
 
-export function NewPaymentForm({ anchors }: { anchors: { id: string; label: string }[] }): JSX.Element {
+export function NewPaymentForm({
+  anchors,
+  idempotencyKey,
+}: {
+  anchors: { id: string; label: string }[];
+  /** One per page load: submitting this form again never creates a second payment (#322). */
+  idempotencyKey: string;
+}): JSX.Element {
+  // Kept from the first render, whatever the server sends with a later one.
+  const [key] = useState(idempotencyKey);
   const [state, action, pending] = useActionState(createPaymentAction, INITIAL);
   const fe = state.fieldErrors ?? {};
 
   return (
     <form action={action} className="flex flex-col gap-5 max-w-xl">
+      <input type="hidden" name="idempotencyKey" value={key} />
       <Field id="recipientRef" label="Recipient Reference" error={fe.recipientRef}>
         <input id="recipientRef" name="recipientRef" required className={INPUT} placeholder="contractor_ph_0042" />
       </Field>

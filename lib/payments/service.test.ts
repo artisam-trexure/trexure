@@ -7,6 +7,8 @@ const h = vi.hoisted(() => ({
   paymentCreate: vi.fn(),
   queueAdd: vi.fn(),
   settle: vi.fn(),
+  settlementUpdate: vi.fn(),
+  legUpdate: vi.fn(),
 }));
 const env = vi.hoisted(() => ({ ENABLE_YIELD: false, ZK_CONTRACT_ID: "CENV", ENABLE_USDC_SETTLEMENT: false }));
 
@@ -14,6 +16,8 @@ vi.mock("@/lib/db", () => ({
   forTenant: () => ({
     tenant: { findUnique: vi.fn().mockResolvedValue({ name: "Acme" }) },
     payment: { create: h.paymentCreate },
+    paymentSettlement: { update: h.settlementUpdate },
+    paymentLeg: { update: h.legUpdate },
   }),
 }));
 vi.mock("@/lib/zk", () => ({
@@ -31,7 +35,10 @@ vi.mock("@/lib/queue", () => ({
 }));
 vi.mock("@/lib/fx", () => ({ quoteTargetAmount: () => "84000.00" }));
 vi.mock("@/lib/env", () => ({ env }));
-vi.mock("@/lib/settlement/settle", () => ({ settleInUsdc: h.settle }));
+vi.mock("@/lib/settlement/settle", () => ({
+  settleInUsdc: h.settle,
+  settlesInUsdc: (asset: string) => env.ENABLE_USDC_SETTLEMENT && asset === "USDC",
+}));
 vi.mock("@/lib/yield/sweep", () => ({ sweepIn: vi.fn() }));
 vi.mock("@/lib/log", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -49,6 +56,7 @@ const input = {
 
 beforeEach(() => {
   Object.values(h).forEach((fn) => fn.mockReset());
+  h.queueAdd.mockResolvedValue({});
   env.ENABLE_USDC_SETTLEMENT = false;
 });
 
@@ -97,18 +105,24 @@ describe("createPayment — unconfirmed submission", () => {
 
 describe("createPayment — USDC settlement (#321)", () => {
   const settlement = { status: "CONFIRMED", txHash: "swap1", ledger: 9 };
+  const pending = { status: "PENDING", txHash: "swap1", ledger: null };
   beforeEach(() => {
     env.ENABLE_USDC_SETTLEMENT = true;
-    h.settle.mockResolvedValue(settlement);
+    h.settle.mockImplementation(async (_amount, save) => {
+      await save(pending);
+      return settlement;
+    });
     h.submit.mockResolvedValue({ txHash: "abc", ledger: 10, contractId: "CC" });
     h.paymentCreate.mockResolvedValue({ id: "pay_1", status: "PENDING" });
   });
 
-  it("makes one path payment before recording the commitment, and saves it with the payment", async () => {
+  it("saves the payment with its swap, confirms the swap, then records the commitment", async () => {
     await createPayment("t1", input);
-    expect(h.settle).toHaveBeenCalledExactlyOnceWith("1500.00");
-    expect(h.settle.mock.invocationCallOrder[0]!).toBeLessThan(h.submit.mock.invocationCallOrder[0]!);
-    expect(h.paymentCreate.mock.calls[0]![0].data.settlement).toEqual({ create: settlement });
+    expect(h.settle).toHaveBeenCalledExactlyOnceWith("1500.00", expect.any(Function));
+    expect(h.paymentCreate).toHaveBeenCalledTimes(1);
+    expect(h.paymentCreate.mock.calls[0]![0].data.settlement).toEqual({ create: pending });
+    const order = [h.paymentCreate, h.settlementUpdate, h.submit, h.legUpdate].map((f) => f.mock.invocationCallOrder[0]!);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
   it("records and saves nothing when the settlement is refused", async () => {

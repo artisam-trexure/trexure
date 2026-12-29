@@ -164,6 +164,23 @@ describe("getContractEvents", () => {
     );
   });
 
+  it("reads page by page up to the latest ledger (#322)", async () => {
+    const cursorAt = (ledger: number) => `${BigInt(ledger) << 32n}-0`;
+    getEvents.mockClear();
+    getEvents
+      .mockResolvedValueOnce({ events: [], latestLedger: 25_000, cursor: cursorAt(10_500) })
+      .mockResolvedValueOnce({ events: [], latestLedger: 25_001, cursor: cursorAt(20_500) })
+      .mockResolvedValueOnce({
+        events: [{ txHash: "tx9", ledger: 24_000, value: "ph" }], latestLedger: 25_002, cursor: cursorAt(25_002),
+      });
+    const { getContractEvents } = await import("../../../lib/stellar/client");
+    const out = await getContractEvents({ contractId: "C", topic: "intent_1", startLedger: 500 });
+    expect(out).toEqual([{ txHash: "tx9", ledger: 24_000, proofHash: "ph" }]);
+    expect(getEvents).toHaveBeenCalledTimes(3);
+    expect(getEvents.mock.calls[1]![0]).toMatchObject({ cursor: cursorAt(10_500) });
+    expect(getEvents.mock.calls[1]![0]).not.toHaveProperty("startLedger");
+  });
+
   it("filters by the intentId topic as an XDR-encoded ScVal, not raw text (#31)", async () => {
     getEvents.mockResolvedValueOnce({ events: [] });
     const { getContractEvents } = await import("../../../lib/stellar/client");
@@ -238,5 +255,8 @@ describe("looking up a transaction with an unknown outcome", () => {
     await expect(recentStartLedger()).resolves.toBe(92_000);
     getHealth.mockResolvedValueOnce({ latestLedger: 100_000, oldestLedger: 99_000 });
     await expect(recentStartLedger()).resolves.toBe(99_000);
+    getHealth.mockResolvedValue({ latestLedger: 100_000, oldestLedger: 10_000 });
+    await expect(recentStartLedger(40_000)).resolves.toBe(40_000);
+    await expect(recentStartLedger(5_000)).resolves.toBe(10_000);
   });
 });

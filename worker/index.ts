@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { Worker } from "bullmq";
-import { redisConnection, QUEUE, scheduleClaimReconcile, scheduleSppReconcile } from "../lib/queue";
+import { redisConnection, QUEUE, scheduleClaimReconcile, scheduleSettlementReconcile, scheduleSppReconcile } from "../lib/queue";
 import { logger } from "../lib/log";
 import {
   processWatchOnchain,
@@ -10,6 +10,7 @@ import {
 import { processReconcile } from "./jobs/reconcile";
 import { processSppReconcile } from "./jobs/spp-reconcile";
 import { processClaimReconcile } from "./jobs/claim-reconcile";
+import { processSettlementReconcile } from "./jobs/settlement-reconcile";
 import { writeHeartbeat, HEARTBEAT_INTERVAL_MS } from "../lib/worker/heartbeat";
 
 async function main(): Promise<void> {
@@ -35,8 +36,13 @@ async function main(): Promise<void> {
     connection: redisConnection,
   });
   await scheduleClaimReconcile();
+  // #322: periodic pass over payments whose USDC moved but that are not confirmed.
+  const settlementReconcileWorker = new Worker(QUEUE.SETTLEMENT_RECONCILE, processSettlementReconcile, {
+    connection: redisConnection,
+  });
+  await scheduleSettlementReconcile();
 
-  for (const w of [watchWorker, reconcileWorker, sppReconcileWorker, claimReconcileWorker]) {
+  for (const w of [watchWorker, reconcileWorker, sppReconcileWorker, claimReconcileWorker, settlementReconcileWorker]) {
     w.on("failed", (job, err) => logger.error({ jobId: job?.id, err }, "job failed"));
   }
   logger.info({ maxWatchAttempts: MAX_WATCH_ATTEMPTS }, "worker started");
@@ -47,7 +53,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info({ signal }, "worker shutting down");
     clearInterval(heartbeat);
-    await Promise.allSettled([watchWorker.close(), reconcileWorker.close(), sppReconcileWorker.close(), claimReconcileWorker.close()]);
+    await Promise.allSettled([watchWorker.close(), reconcileWorker.close(), sppReconcileWorker.close(), claimReconcileWorker.close(), settlementReconcileWorker.close()]);
     await redisConnection.quit();
     process.exit(0);
   };

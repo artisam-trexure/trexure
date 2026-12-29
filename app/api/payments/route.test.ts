@@ -21,6 +21,7 @@ vi.mock("@/lib/idempotency", () => ({
   setCachedIdempotent: vi.fn(),
   releaseIdempotent: vi.fn(),
   IDEM_PENDING: "__pending__",
+  DEFAULT_TTL_SEC: 86_400,
 }));
 vi.mock("@/lib/env", () => ({ env: { ENABLE_NEW_PAYMENTS: true } }));
 vi.mock("@/lib/http/problem", () => ({
