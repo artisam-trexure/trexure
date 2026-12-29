@@ -27,7 +27,7 @@ vi.mock("../../lib/env", async (original) => {
     },
   };
 });
-vi.mock("../../lib/auth/session", () => ({ getSessionUser: async () => ({ id: "u1", tenantId: h.tenantId }) }));
+vi.mock("../../lib/auth/session", () => ({ getSessionUser: async () => ({ id: "u1", tenantId: h.tenantId, role: "FINANCE" }) }));
 vi.mock("../../lib/auth/csrf", () => ({ assertCsrf: vi.fn() }));
 vi.mock("../../lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("../../lib/zk", () => ({

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { resetSamplePayment } from "@/lib/demo/reset";
 import { demoResetParamsSchema } from "@/lib/validation/demo";
@@ -12,8 +13,8 @@ export async function POST(
   ctx: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   try {
+    const user = requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
-    const user = await requireSession();
     const { id } = demoResetParamsSchema.parse(await ctx.params);
     const out = await resetSamplePayment(user.tenantId, id);
     return NextResponse.json(out, { headers: { "Cache-Control": "no-store" } });

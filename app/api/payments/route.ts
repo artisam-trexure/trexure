@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "../../../lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "../../../lib/auth/roles";
 import { track } from "../../../lib/analytics";
 import { assertCsrf } from "../../../lib/auth/csrf";
 import { resolveApiKey } from "../../../lib/auth/api-key";
@@ -11,6 +12,7 @@ import { reserveIdempotent, setCachedIdempotent, releaseIdempotent, DEFAULT_TTL_
 import { problem, AppError } from "../../../lib/http/problem";
 import { env } from "../../../lib/env";
 import { settlesInUsdc } from "../../../lib/settlement/settle";
+import type { Role } from "../../../lib/generated/prisma/client";
 
 export const dynamic = "force-dynamic"; // never cache authenticated/tenant data
 
@@ -30,9 +32,12 @@ async function resolvePaymentsTenant(
   req: Request,
   rateLimit: { limit: number; windowSec: number },
   scope: string,
+  /** Roles a signed-in user needs. An API key belongs to the workspace and has no role. */
+  roles?: readonly Role[],
 ): Promise<{ tenantId: string; userId?: string } | { response: Response }> {
   const session = await getSessionUser();
   if (session) {
+    if (roles) requireRole(session, roles);
     assertCsrf(req); // interactive path keeps its CSRF gate
     return { tenantId: session.tenantId, userId: session.id };
   }
@@ -57,7 +62,7 @@ export async function POST(req: Request): Promise<Response> {
     );
   }
   try {
-    const authed = await resolvePaymentsTenant(req, API_KEY_WRITE_LIMIT, "payments:create");
+    const authed = await resolvePaymentsTenant(req, API_KEY_WRITE_LIMIT, "payments:create", FINANCE_ROLES);
     if ("response" in authed) return authed.response;
     const { tenantId, userId } = authed;
 

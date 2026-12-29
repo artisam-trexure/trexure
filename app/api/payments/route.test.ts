@@ -59,7 +59,7 @@ beforeEach(() => {
 
 describe("POST /api/payments — dual auth", () => {
   it("creates for a session user (CSRF-gated), scoped to their tenant", async () => {
-    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER", username: "a" });
+    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "FINANCE", username: "a" });
     const res = await POST(postReq());
     expect(res.status).toBe(201);
     expect(h.assertCsrf).toHaveBeenCalledOnce();

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { env } from "@/lib/env";
 import { listPoolBatches } from "@/lib/pool/batch-data";
 import { Timestamp } from "@/components/ui/Timestamp";
@@ -22,6 +23,7 @@ const STATUS_TONE: Record<string, string> = {
 export default async function PoolBatchesPage(): Promise<JSX.Element> {
   if (!env.ENABLE_POOL_RAIL) notFound();
   const user = await requireSession();
+  const canSend = hasRole(user, FINANCE_ROLES);
   const batches = await listPoolBatches(user.tenantId);
 
   return (
@@ -34,18 +36,20 @@ export default async function PoolBatchesPage(): Promise<JSX.Element> {
             on-chain → reconcile → receipt.
           </p>
         </div>
-        <Link
-          href="/pool/batch"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant px-4 py-2.5 text-body-sm font-medium text-on-surface hover:border-primary/40 hover:text-primary"
-        >
-          <Icon name="add" className="text-[18px]" />
-          New batch
-        </Link>
+        {canSend && (
+          <Link
+            href="/pool/batch"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant px-4 py-2.5 text-body-sm font-medium text-on-surface hover:border-primary/40 hover:text-primary"
+          >
+            <Icon name="add" className="text-[18px]" />
+            New batch
+          </Link>
+        )}
       </div>
 
       {batches.length === 0 ? (
         <div className="rounded-lg border border-outline-variant bg-surface-container-low px-6 py-10 text-center text-body-md text-on-surface-variant">
-          No batches yet. <Link href="/pool/batch" className="text-primary hover:underline">Send your first batch</Link>.
+          No batches yet.{canSend && <> <Link href="/pool/batch" className="text-primary hover:underline">Send your first batch</Link>.</>}
         </div>
       ) : (
         <div className="flex flex-col gap-3">

@@ -33,7 +33,7 @@ const req = () => new Request("http://x/api/webhooks/endpoints/we_1", { method: 
 
 beforeEach(() => {
   for (const fn of Object.values(h)) fn.mockReset();
-  h.requireSession.mockResolvedValue({ id: "u1", tenantId: "t1" });
+  h.requireSession.mockResolvedValue({ id: "u1", tenantId: "t1", role: "ADMIN" });
   h.forTenant.mockReturnValue({ webhookEndpoint: { findFirst: h.findFirst, delete: h.del } });
   h.auditCreate.mockResolvedValue({});
 });

@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 /** List the tenant's employees. */
 export async function GET() {
   try {
-    const session = await requireSession();
+    const session = requireRole(await requireSession(), HR_ROLES);
     const employees = await listEmployees(session.tenantId);
     return NextResponse.json({ employees }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {

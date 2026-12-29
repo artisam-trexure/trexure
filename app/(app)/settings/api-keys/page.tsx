@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
 import { requireSession } from "../../../../lib/auth/session";
+import { hasRole, SETTINGS_ROLES } from "../../../../lib/auth/roles";
 import { forTenant } from "../../../../lib/db";
 import { CSRF_COOKIE_NAME } from "../../../../lib/auth/csrf";
 import { CreateApiKeyPanel } from "./_components/create-api-key-panel";
@@ -27,6 +29,7 @@ const td = "px-4 py-3 text-body-sm text-on-surface";
 
 export default async function ApiKeysPage() {
   const user = await requireSession();
+  if (!hasRole(user, SETTINGS_ROLES)) notFound();
   const keys = await listTenantApiKeys(user.tenantId);
   // The double-submit CSRF cookie is HttpOnly, so the client can't read it; the
   // server reads it here and hands the token to the islands to echo as x-csrf-token.

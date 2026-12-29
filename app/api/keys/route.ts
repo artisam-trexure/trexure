@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth/session";
+import { requireRole, SETTINGS_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { forTenant, prisma } from "@/lib/db";
 import { generateApiKey } from "@/lib/auth/api-key";
@@ -9,7 +10,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 
 export async function POST(req: Request): Promise<Response> {
   try {
-    const user = await requireSession();
+    const user = requireRole(await requireSession(), SETTINGS_ROLES);
     assertCsrf(req);
 
     const input = createApiKeySchema.parse(await req.json());

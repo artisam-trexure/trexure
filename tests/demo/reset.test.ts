@@ -34,4 +34,15 @@ describe("resetSamplePayment", () => {
     });
     expect(payment.legs.filter((l) => l.legType === "FIAT")).toHaveLength(0);
   });
+
+  it("refuses a payment that is not the sample and keeps its receipt (#336)", async () => {
+    const real = await seedSampleForTest("intent_");
+    await expect(resetSamplePayment(real.tenantId, real.paymentId)).rejects.toMatchObject({ status: 404 });
+    const payment = await prisma.payment.findUniqueOrThrow({
+      where: { id: real.paymentId }, include: { legs: true, receipt: true },
+    });
+    expect(payment.status).toBe("SETTLED");
+    expect(payment.receipt).not.toBeNull();
+    expect(payment.legs).toHaveLength(2);
+  });
 });

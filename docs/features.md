@@ -3684,3 +3684,15 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Public text**: the README is written for npm (install, a receipt in under ten lines, retries, errors, keys never in a browser, testnet only) with full links to the public repo. Internal issue numbers and wording are gone from everything that ships. The client's methods are unchanged.
 - **`pnpm sdk:check`** (`scripts/sdk-pack-check.mjs`): builds, packs, checks the packed files, installs the tarball in an empty project, compiles the README's examples and runs one against a local mock server. Passes on Node 18, 22 and 24.
 - **Published on 29 Dec 2026** as [`@trexure/sdk` 0.1.0](https://www.npmjs.com/package/@trexure/sdk). Later versions are published by hand, with 2FA, by an owner of the `trexure` npm organisation; steps in `docs/sdk-release.md`. Evidence: `docs/instawards/week-2-evidence.md`.
+
+## [Security] Roles are enforced on payments, the pool, keys and settings — #336
+- **Problem**: many handlers only checked that someone was signed in. A Viewer could create payments, pool payouts and API keys, change the payout provider and webhooks, and replace the view key, after which earlier payments cannot be decrypted.
+- **Admin and Finance**: create a payment, pool deposit / withdraw / batch / demo, mock payout, retry reconcile, reset the sample payment.
+- **Admin only** (`SETTINGS_ROLES`): view key, payout provider, webhook secret, API keys, webhook endpoints.
+- **Employee list and details** through the API need Admin or HR, like the page. Advances, conversions, advance eligibility and convertible items need Admin, Finance or HR.
+- **Every role** can still read payments: decrypt, verify the proof, receipts and proof of payment.
+- **Mock payout**: only for a payment of the caller's own workspace. Intent ids are public on-chain, so before this a user could settle another workspace's payment.
+- **Sample reset**: only resets the sample payment. Before this it accepted any payment of the workspace and deleted its receipt.
+- **API keys** work as before: a key belongs to the workspace and has no role.
+- **Screens**: controls a role cannot use are hidden, and their pages answer "not found", like Reports.
+- **Guard test** (`test/api/role-checks.test.ts`): tries every role on every guarded action, and fails when any handler, reads included, has no role check and is not a listed exception.

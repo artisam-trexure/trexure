@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "../../../../../lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "../../../../../lib/auth/roles";
 import { assertCsrf } from "../../../../../lib/auth/csrf";
 import { enqueueReconcile } from "../../../../../lib/payments/service";
 import { problem, AppError } from "../../../../../lib/http/problem";
@@ -11,7 +12,7 @@ export async function POST(
   ctx: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   try {
-    const user = await requireSession();
+    const user = requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
     const { id } = await ctx.params;
     await enqueueReconcile(user.tenantId, id);

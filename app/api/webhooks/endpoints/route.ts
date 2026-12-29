@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth/session";
+import { requireRole, SETTINGS_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { forTenant, prisma } from "@/lib/db";
 import { aesEncrypt } from "@/lib/crypto/aes";
@@ -16,7 +17,7 @@ const asBytes = (b: Buffer): Uint8Array<ArrayBuffer> => b as unknown as Uint8Arr
 /** Register an outbound webhook endpoint. Returns the signing secret exactly once. */
 export async function POST(req: Request): Promise<Response> {
   try {
-    const user = await requireSession();
+    const user = requireRole(await requireSession(), SETTINGS_ROLES);
     assertCsrf(req);
 
     const input = createWebhookEndpointSchema.parse(await req.json());
@@ -50,7 +51,7 @@ export async function POST(req: Request): Promise<Response> {
 /** List the tenant's webhook endpoints (never returns the secret). */
 export async function GET(): Promise<Response> {
   try {
-    const user = await requireSession();
+    const user = requireRole(await requireSession(), SETTINGS_ROLES);
     const db = forTenant(user.tenantId);
     const endpoints = await db.webhookEndpoint.findMany({
       orderBy: { createdAt: "desc" },

@@ -2,6 +2,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { requireSession } from "../auth/session";
+import { requireRole, SETTINGS_ROLES } from "../auth/roles";
 import { forTenant } from "../db";
 import { aesEncrypt } from "../crypto/aes";
 import { storeViewKey } from "../crypto/viewkey";
@@ -16,14 +17,14 @@ export type ActionResult =
   | { ok: false; error: string };
 
 function fail(e: unknown): ActionResult {
-  if (e instanceof AppError) return { ok: false, error: e.title };
+  if (e instanceof AppError) return { ok: false, error: e.status === 403 && e.detail ? e.detail : e.title };
   return { ok: false, error: "Something went wrong. Please try again." };
 }
 
 /** Stores a tenant view key write-only. tenantId comes from the session, never the form. */
 export async function saveViewKeyAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
-    const user = await requireSession();
+    const user = requireRole(await requireSession(), SETTINGS_ROLES);
     const parsed = viewKeySchema.safeParse({ viewKey: formData.get("viewKey") });
     if (!parsed.success) return { ok: false, error: "View key must be 16–512 characters." };
 
@@ -39,7 +40,7 @@ export async function saveViewKeyAction(_prev: ActionResult | null, formData: Fo
 /** Stores anchor provider + encrypted webhook secret (nonce-prefixed Bytes), session-scoped. */
 export async function saveAnchorConfigAction(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
-    const user = await requireSession();
+    const user = requireRole(await requireSession(), SETTINGS_ROLES);
     const parsed = anchorConfigSchema.safeParse({
       provider: formData.get("provider"),
       webhookSecret: formData.get("webhookSecret"),
@@ -69,7 +70,7 @@ export async function saveAnchorConfigAction(_prev: ActionResult | null, formDat
 /** Rotates the anchor webhook secret, persisting the new value encrypted and revealing it ONCE. */
 export async function rotateWebhookSecretAction(_prev: ActionResult | null, _formData: FormData): Promise<ActionResult> {
   try {
-    const user = await requireSession();
+    const user = requireRole(await requireSession(), SETTINGS_ROLES);
     const newSecret = randomBytes(32).toString("hex");
     const { ciphertext, nonce } = aesEncrypt(Buffer.from(newSecret));
     const stored = Buffer.concat([nonce, ciphertext]);

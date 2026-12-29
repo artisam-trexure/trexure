@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { enforceRateLimit } from "@/lib/auth/rate-limit";
 import { createPoolBatch } from "@/lib/pool/batch";
@@ -21,7 +22,7 @@ export async function POST(req: Request): Promise<Response> {
     return problem(404, "Not Found", "The private on-chain transfer rail is disabled");
   }
   try {
-    const session = await requireSession();
+    const session = requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
     // N real testnet deposits per call — throttle per tenant (#143).
     const limited = await enforceRateLimit(`pool-batch:${session.tenantId}`, { limit: 10, windowSec: 60 });

@@ -8,6 +8,7 @@ import { DemoReplayButton } from "@/components/shell/DemoReplayButton";
 import { DemoReplayController } from "@/components/demo/DemoReplayController";
 import { SAMPLE_INTENT_PREFIX } from "@/lib/demo/replay";
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { forTenant } from "@/lib/db";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { formatCorridor, formatMoney } from "@/lib/ui/format";
@@ -29,7 +30,7 @@ export default async function DashboardPage(): Promise<JSX.Element> {
           <h1 className="font-geist text-headline-lg text-on-surface">Treasury Overview</h1>
           <p className="mt-1 text-body-md text-on-surface-variant">Settled volume, in-flight payouts, and recent activity.</p>
         </div>
-        {sample ? (
+        {!hasRole(user, FINANCE_ROLES) ? null : sample ? (
           <DemoReplayController
             paymentId={sample.id}
             intentId={sample.intentId}

@@ -2,6 +2,8 @@ import "server-only";
 import type { JSX } from "react";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
+import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { getPaymentDetail, getReceiptJson } from "@/lib/data/payments";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { PaymentLifecycle } from "@/components/lifecycle/PaymentLifecycle";
@@ -19,6 +21,7 @@ export default async function PaymentDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }): Promise<JSX.Element> {
+  const canPay = hasRole(await requireSession(), FINANCE_ROLES);
   const { id } = await params;
   const payment = await getPaymentDetail(id);
   if (!payment) notFound();
@@ -31,7 +34,7 @@ export default async function PaymentDetailPage({
 
   return (
     <div className="flex flex-col gap-stack-md">
-      {isSample && (
+      {isSample && canPay && (
         <div className="flex justify-end">
           <DemoReplayController
             paymentId={payment.id}
@@ -48,7 +51,7 @@ export default async function PaymentDetailPage({
           <span className="text-body-sm text-error font-medium">
             Payout failed. Reconciliation did not complete.
           </span>
-          <RetryReconcileButton paymentId={payment.id} csrfToken={csrfToken} />
+          {canPay && <RetryReconcileButton paymentId={payment.id} csrfToken={csrfToken} />}
         </div>
       )}
       {payment.shielded && <VerifyProofButton paymentId={payment.id} csrfToken={csrfToken} />}
@@ -68,10 +71,10 @@ export default async function PaymentDetailPage({
             <Icon name="data_object" className="text-[18px]" />
             JSON
           </a>
-          <ShareDisclosureButton paymentId={payment.id} csrfToken={csrfToken} />
+          {canPay && <ShareDisclosureButton paymentId={payment.id} csrfToken={csrfToken} />}
         </div>
       )}
-      <PaymentLifecycle payment={payment} initialReceipt={receipt} csrfToken={csrfToken} />
+      <PaymentLifecycle payment={payment} initialReceipt={receipt} csrfToken={csrfToken} canPay={canPay} />
     </div>
   );
 }

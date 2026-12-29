@@ -3,7 +3,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/auth/session";
-import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
+import { requireRole, FINANCE_ROLES, PAY_READ_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { requestAdvance, listAdvances, advanceRequestInput } from "@/lib/hr/advances";
 import { problem, AppError } from "@/lib/http/problem";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 /** List salary advances (optionally for one employee). */
 export async function GET(req: Request) {
   try {
-    const session = await requireSession();
+    const session = requireRole(await requireSession(), PAY_READ_ROLES);
     const employeeId = new URL(req.url).searchParams.get("employeeId") ?? undefined;
     const advances = await listAdvances(session.tenantId, employeeId);
     return NextResponse.json({ advances }, { headers: { "Cache-Control": "no-store" } });

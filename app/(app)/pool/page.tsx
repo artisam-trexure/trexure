@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { env } from "@/lib/env";
 import { Icon } from "@/components/ui/Icon";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function PoolPage(): Promise<JSX.Element> {
   // When the rail is off, it does not exist — 404, nothing else changes (#65).
   if (!env.ENABLE_POOL_RAIL) notFound();
-  await requireSession();
+  if (!hasRole(await requireSession(), FINANCE_ROLES)) notFound();
   const csrfToken = (await cookies()).get(CSRF_COOKIE_NAME)?.value ?? "";
 
   return (

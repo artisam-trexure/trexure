@@ -4,7 +4,7 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/auth/session";
-import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
+import { requireRole, FINANCE_ROLES, PAY_READ_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { requestConversion, listConversions, conversionRequestInput } from "@/lib/hr/conversions";
 import { problem, AppError } from "@/lib/http/problem";
@@ -18,7 +18,7 @@ const requestBody = conversionRequestInput.extend({ employeeId: z.string().trim(
 /** List conversions (optionally for one employee). */
 export async function GET(req: Request) {
   try {
-    const session = await requireSession();
+    const session = requireRole(await requireSession(), PAY_READ_ROLES);
     const employeeId = new URL(req.url).searchParams.get("employeeId") ?? undefined;
     const conversions = await listConversions(session.tenantId, employeeId);
     return NextResponse.json({ conversions }, { headers: { "Cache-Control": "no-store" } });

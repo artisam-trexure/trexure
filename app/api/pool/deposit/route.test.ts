@@ -29,7 +29,7 @@ function jsonReq(body: unknown): Request {
 describe("POST /api/pool/deposit", () => {
   beforeEach(() => {
     envMock.ENABLE_POOL_RAIL = true;
-    requireSession.mockReset().mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER" });
+    requireSession.mockReset().mockResolvedValue({ id: "u1", tenantId: "t1", role: "ADMIN" });
     assertCsrf.mockReset();
     enforceRateLimit.mockReset().mockResolvedValue(null); // allowed by default
     createPoolDeposit.mockReset().mockResolvedValue({

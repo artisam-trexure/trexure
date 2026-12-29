@@ -22,7 +22,7 @@ import { GET, POST } from "./route";
 
 const ADMIN = { id: "u_admin", username: "admin", role: "ADMIN" as const, tenantId: "t1" };
 const VIEWER = { ...ADMIN, id: "u_viewer", username: "viewer", role: "VIEWER" as const };
-const MEMBER = { id: "u_member", username: "member", role: "VIEWER" as const, tenantId: "t1" };
+const HR = { ...ADMIN, id: "u_hr", username: "hr", role: "HR" as const };
 
 const post = (body: unknown) =>
   new Request("http://localhost/api/hr/conversions", { method: "POST", body: JSON.stringify(body) });
@@ -38,7 +38,7 @@ describe("GET /api/hr/conversions", () => {
   });
 
   it("lists for a session, honoring the employeeId filter", async () => {
-    h.requireSession.mockResolvedValue(MEMBER);
+    h.requireSession.mockResolvedValue(HR);
     h.listConversions.mockResolvedValue([{ id: "c1" }]);
     const res = await GET(new Request("http://localhost/api/hr/conversions?employeeId=e1"));
     expect(res.status).toBe(200);
