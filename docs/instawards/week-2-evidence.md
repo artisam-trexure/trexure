@@ -40,3 +40,56 @@ worker's code was run on what was left.
 | Right before the swap was sent | Payment `PENDING`, with the swap's hash | `FAILED` once the swap had expired | Never sent |
 
 The settlement account went from 17.0000001 to 18.0000001 USDC: one swap.
+
+## D4: the client library is on npm
+
+| | |
+|---|---|
+| Package | [`@trexure/sdk` 0.1.0](https://www.npmjs.com/package/@trexure/sdk), published 29 Dec 2026 |
+| Checksum (SHA-1) | `d949d847090f0fb6f5acba670134ec63f3b62cc9`, the same on npm as in the publish output |
+| Install | `npm install @trexure/sdk` in an empty project: 1 package, no dependencies |
+| Node versions | 18.20.8, 22.24.0 and 24.14.1, checked with the packed library before publishing |
+
+### A real receipt in under ten lines
+
+Run on 29 Dec 2026 in an empty project with the package installed from npm, against the live testnet app. The API key came
+from the environment.
+
+```js
+import { TrexureClient } from "@trexure/sdk";
+
+const trexure = new TrexureClient({ apiKey: process.env.TREXURE_API_KEY });
+const { items } = await trexure.listPayments({ status: "SETTLED", limit: 1 });
+if (!items.length) throw new Error("This workspace has no settled payment yet.");
+console.log(JSON.stringify(await trexure.getReceipt(items[0].id), null, 2));
+```
+
+```json
+{
+  "fx": { "asOf": "2026-12-23T14:16:41.898Z", "rate": "56.70" },
+  "id": "rcpt_cmy07ulpc00070fqsn0izldck",
+  "fees": { "anchor": "PHP 50.00", "network": "0.00041 XLM", "platform": "0.00" },
+  "fiat": { "bankRef": "PH-BANK-2C751910", "provider": "mock-anchor", "reference": "mock_payout_7362f4d945824200" },
+  "status": "settled",
+  "amounts": {
+    "source": { "value": "10.00", "currency": "USD" },
+    "destination": { "value": "567.00", "currency": "PHP" }
+  },
+  "created": "2026-12-23T14:16:42.056Z",
+  "onchain": {
+    "asset": "USDC",
+    "ledger": 6402347,
+    "txHash": "d9b18c0c84e1dbd9201eb818c3b2310b31f858baeb26bcac3122839af9fadb1b",
+    "proofHash": "0x5ba82bd31eeb4cfcf9e22b5c26b8a5642af40e6c879e4139107005ead3d0c848"
+  },
+  "privacy": { "shielded": true, "viewKeyDisclosed": false },
+  "corridor": { "to": "PHP", "from": "USD" },
+  "slippage": "0.0000",
+  "paymentId": "cmy07ulpc00070fqsn0izldck"
+}
+```
+
+The receipt's transaction is on-chain in the same ledger:
+[`d9b18c0c…db1b`](https://stellar.expert/explorer/testnet/tx/d9b18c0c84e1dbd9201eb818c3b2310b31f858baeb26bcac3122839af9fadb1b).
+This payment is from 23 Dec, before payments settled in USDC: the transaction records its commitment. The PHP payout is
+simulated, and the rate is a demo rate.
