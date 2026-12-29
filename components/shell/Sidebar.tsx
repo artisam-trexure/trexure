@@ -266,6 +266,9 @@ export function Sidebar({
         <div className="min-w-0">
           <p className="text-body-sm font-medium text-on-surface truncate">{username}</p>
           <p className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{ROLE_LABELS[role]}</p>
+          <Link href="/privacy" onClick={onNavigate} className="text-body-sm text-primary underline underline-offset-2 hover:no-underline">
+            Privacy
+          </Link>
         </div>
         {onLogout && (
           <form action={onLogout}>

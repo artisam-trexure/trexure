@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth/session";
 import { Logo } from "@/components/ui/Logo";
+import { PrivacyNote } from "@/components/ui/PrivacyNote";
 import { SignupForm } from "./SignupForm";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ export default async function SignupPage(): Promise<JSX.Element> {
             Sign in
           </Link>
         </p>
+        <PrivacyNote className="mt-3" />
       </div>
     </div>
   );

@@ -3,7 +3,9 @@ import type { JSX, ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
+import { SessionReplay } from "@/components/replay/SessionReplay";
 import { AppShell } from "@/components/shell/AppShell";
+import { replayConsent, replayToken } from "@/lib/replay/server";
 import { logoutAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function AppLayout({ children }: { children: ReactNode }): Promise<JSX.Element> {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  const token = replayToken();
 
   return (
     <AppShell
@@ -23,6 +26,7 @@ export default async function AppLayout({ children }: { children: ReactNode }): 
       onLogout={logoutAction}
     >
       {children}
+      {token && <SessionReplay token={token} userId={user.id} initialConsent={await replayConsent(user)} />}
     </AppShell>
   );
 }

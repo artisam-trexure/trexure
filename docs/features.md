@@ -3697,6 +3697,18 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Screens**: controls a role cannot use are hidden, and their pages answer "not found", like Reports.
 - **Guard test** (`test/api/role-checks.test.ts`): tries every role on every guarded action, and fails when any handler, reads included, has no role check and is not a listed exception.
 
+## [Analytics] Opt-in, masked session replay, with a privacy page — #327
+- **Off by default**: `ENABLE_SESSION_REPLAY` (and `POSTHOG_KEY`). With the flag off, nothing is loaded or shown.
+- **Consent banner** in the signed-in workspace. No PostHog code or request before Accept or after Decline. The choice is per user and can be changed on `/privacy`.
+- **Masked in the browser**: text, inputs and every element attribute except class names and style sheets, which come from our code and show the layout. Figures, inputs and attributes get a mask of one fixed length, so the size of an amount does not show. No console, network, canvas or autocapture. Addresses are templates (`/payments/[id]`).
+- **Allowlist of pages** (`lib/replay/pages.ts`). The payroll and disclosure reports are left out too: one is payroll, the other creates proof links.
+- **Relay** (`/api/replay`): needs a session and an accepted choice, limits size and rate, forwards only the recording body and answers PostHog's remote config with a fixed one. The CSP is unchanged.
+- **`/privacy`**: public page in plain words: who runs Trexure, what is recorded and why, where it is stored and for how long, and people's rights. Linked from the sidebar, sign-up, invites, claim pages and the employee portal. A lawyer still has to confirm it.
+- **Objecting**: `ANALYTICS_EXCLUDED_IDS` stops the server-side events for a user or a workspace.
+- **`pnpm test:replay`** (`test/e2e/session-replay.mjs`): records a real browser session on seeded data, decodes it and looks for every word that was readable on the pages.
+- **New dependency**: `posthog-js` 1.467.8, pinned exactly because the masking is checked against this version. It is a separate chunk, loaded only after Accept.
+- Details and how to switch it on: `docs/analytics.md`.
+
 ## [Instawards W2 · D1] A payment is confirmed only by its own commitment — #325
 - **Problem**: the watcher took the operator's first event for an intent and overwrote the stored `proofHash` with the event's value, so a mismatch was hidden. The chain webhook ignored a different hash, filled in a missing one and accepted any contract.
 - **`lib/reconcile/commitment.ts`**: one check for both. The event's commitment must equal the stored one, and its contract, when the event names it, must be the one the payment was recorded on. An event never changes `proofHash`.

@@ -117,6 +117,8 @@ const NO_ROLE_NEEDED: Record<string, string> = {
   "POST payments/[id]/decrypt": "reading, open to every role and audited",
   "POST payments/[id]/verify-proof": "reading, open to every role and audited",
   "GET mock-anchor/payouts": "reading the workspace's own payouts, open to every role",
+  "GET replay/array/[token]/config": "a fixed answer, no tenant data",
+  "POST replay/s": "the caller's own recording, after they accepted it",
   "GET reports/attestation": "proof of payment, open to every role and audited",
 };
 

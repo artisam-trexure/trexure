@@ -42,6 +42,12 @@ describe("middleware", () => {
     expect(middleware(req("/logo.png", { receiverCookie: true })).status).toBe(200);
   });
 
+  it("serves the privacy page without a session, but not the recording relay (#327)", () => {
+    expect(middleware(req("/privacy")).status).toBe(200);
+    expect(middleware(req("/api/replay/s")).status).toBe(401);
+    expect(middleware(req("/api/replay/array/phc_x/config")).status).toBe(401);
+  });
+
   it("allows the self-serve signup page and API without a session (#33)", () => {
     expect(middleware(req("/signup")).status).toBe(200);
     expect(middleware(req("/api/auth/signup")).status).toBe(200);

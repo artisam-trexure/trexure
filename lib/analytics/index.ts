@@ -82,11 +82,21 @@ export function buildCapturePayload(
   };
 }
 
+/** Where PostHog stores the data, in words, or null for a host that is not one of its two clouds. */
+export function storageLocation(host: string): string | null {
+  const { hostname } = new URL(host);
+  if (/^eu(\.i)?\.posthog\.com$/.test(hostname)) return "the European Union";
+  if (/^(us|app)(\.i)?\.posthog\.com$/.test(hostname)) return "the United States";
+  return null;
+}
+
 let warnedMissingKey = false;
 
 /** Record a product event. Fire-and-forget: never throws, never awaited by callers. */
 export function track(event: AnalyticsEvent, actor: AnalyticsActor, properties?: Record<string, unknown>): void {
   if (!env.ENABLE_ANALYTICS) return;
+  // Someone who objected (#327): nothing is recorded about them, nor about a workspace that did.
+  if (env.ANALYTICS_EXCLUDED_IDS.some((id) => id === actor.userId || id === actor.tenantId)) return;
   if (!env.POSTHOG_KEY) {
     if (!warnedMissingKey) {
       warnedMissingKey = true;

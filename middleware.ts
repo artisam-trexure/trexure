@@ -17,6 +17,9 @@ const PUBLIC_EXACT = new Set([
   "/api/health",
   // The brand mark and favicon, shown on every logged-out and claim/portal page.
   "/logo.png",
+  // What is measured, in plain words (#327). Holds no account data, and people must
+  // be able to read it before they sign up.
+  "/privacy",
 ]);
 
 function isPublic(pathname: string): boolean {

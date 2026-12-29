@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const h = vi.hoisted(() => ({
-  env: { ENABLE_ANALYTICS: false, POSTHOG_KEY: undefined as string | undefined, POSTHOG_HOST: "https://eu.i.posthog.com" },
+  env: { ENABLE_ANALYTICS: false, POSTHOG_KEY: undefined as string | undefined, POSTHOG_HOST: "https://eu.i.posthog.com", ANALYTICS_EXCLUDED_IDS: [] as string[] },
   warn: vi.fn(),
 }));
 vi.mock("../env", () => ({ env: h.env }));
 vi.mock("../log", () => ({ logger: { warn: h.warn, info: vi.fn(), error: vi.fn() } }));
 
-import { sanitizeProperties, buildCapturePayload, track, ANALYTICS_EVENTS } from "./index";
+import { sanitizeProperties, storageLocation, buildCapturePayload, track, ANALYTICS_EVENTS } from "./index";
 
 const fetchMock = vi.fn();
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -17,6 +17,7 @@ beforeEach(() => {
   fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200 });
   h.env.ENABLE_ANALYTICS = false;
   h.env.POSTHOG_KEY = undefined;
+  h.env.ANALYTICS_EXCLUDED_IDS = [];
   h.warn.mockReset();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -96,6 +97,17 @@ describe("track", () => {
     expect(body.properties).not.toHaveProperty("amount");
   });
 
+  it("sends nothing about a user or workspace that objected (#327)", async () => {
+    Object.assign(h.env, { ENABLE_ANALYTICS: true, POSTHOG_KEY: "phc_test", ANALYTICS_EXCLUDED_IDS: ["u1", "t2"] });
+    track("payment_created", { tenantId: "t1", userId: "u1" });
+    track("claim_completed", { tenantId: "t2" });
+    await flush();
+    expect(fetchMock).not.toHaveBeenCalled();
+    track("payment_created", { tenantId: "t1", userId: "u2" });
+    await flush();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("never throws when the network call fails", async () => {
     h.env.ENABLE_ANALYTICS = true;
     h.env.POSTHOG_KEY = "phc_test";
@@ -115,6 +127,13 @@ describe("track", () => {
     await flush(); await flush();
     expect(h.warn).toHaveBeenCalledTimes(2);
   });
+});
+
+it("names the place of storage only for PostHog's own clouds", () => {
+  expect(storageLocation("https://eu.i.posthog.com")).toBe("the European Union");
+  expect(storageLocation("https://us.i.posthog.com")).toBe("the United States");
+  expect(storageLocation("https://posthog.example.com")).toBeNull();
+  expect(storageLocation("https://eu.posthog.com.example.com")).toBeNull();
 });
 
 describe("event catalogue", () => {

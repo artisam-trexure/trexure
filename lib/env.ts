@@ -103,6 +103,14 @@ const EnvSchema = z.object({
   ENABLE_ANALYTICS: boolFromString.default(false),
   POSTHOG_KEY: z.string().regex(/^phc_[A-Za-z0-9]+$/, "POSTHOG_KEY must be a PostHog project key (phc_…)").optional(),
   POSTHOG_HOST: z.string().url().default("https://us.i.posthog.com"),
+  // User and workspace ids that objected to analytics (#327), separated by commas.
+  ANALYTICS_EXCLUDED_IDS: z
+    .string()
+    .default("")
+    .transform((v) => v.split(",").map((id) => id.trim()).filter(Boolean)),
+  // Masked session replay for signed-in users who accept it (#327). Also needs
+  // POSTHOG_KEY, and replay switched on in the PostHog project.
+  ENABLE_SESSION_REPLAY: boolFromString.default(false),
   // Gate for brand-new payment submission (#32). Defaults ON now that the
   // shielded_transfer contract is deployed (#31/#36) and the create→SETTLED
   // loop runs end-to-end on testnet (#40). Set "false" as a deploy-time kill
