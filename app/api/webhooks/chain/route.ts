@@ -7,6 +7,7 @@ import { rateLimit } from "@/lib/auth/rate-limit";
 import { verifyHmac } from "@/lib/webhooks/verify";
 import { chainWebhookSchema } from "@/lib/validation/webhooks";
 import { QUEUE, reconcileQueue } from "@/lib/queue";
+import { checkCommitment, reportCommitmentMismatch } from "@/lib/reconcile/commitment";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -80,7 +81,10 @@ export async function POST(req: Request): Promise<Response> {
     throw e;
   }
 
-  const payment = await prisma.payment.findUnique({ where: { intentId: evt.intentId } });
+  const payment = await prisma.payment.findUnique({
+    where: { intentId: evt.intentId },
+    include: { legs: { where: { legType: "ONCHAIN" } } },
+  });
   if (!payment) {
     logger.warn({ provider: PROVIDER, intentId: evt.intentId }, "chain webhook: no matching payment");
     await prisma.webhookEvent.update({
@@ -88,6 +92,18 @@ export async function POST(req: Request): Promise<Response> {
       data: { processedAt: new Date() },
     });
     return ack("no matching payment");
+  }
+
+  // #325: the event must be the record of this payment. Refused events are not
+  // sent again, so the answer is still 200; the watcher decides about the payment.
+  const check = checkCommitment(payment, evt, payment.legs[0]?.contractId ?? env.ZK_CONTRACT_ID);
+  if (check !== "match") {
+    await reportCommitmentMismatch({ payment, event: evt, reason: check, source: "webhook" });
+    await prisma.webhookEvent.update({
+      where: { provider_externalId: { provider: PROVIDER, externalId: evt.id } },
+      data: { processedAt: new Date() },
+    });
+    return ack("does not match the payment");
   }
 
   const legData = {
@@ -101,10 +117,6 @@ export async function POST(req: Request): Promise<Response> {
     create: { paymentId: payment.id, legType: "ONCHAIN", ...legData },
     update: legData,
   });
-
-  if (!payment.proofHash) {
-    await prisma.payment.update({ where: { id: payment.id }, data: { proofHash: evt.proofHash } });
-  }
 
   await prisma.webhookEvent.update({
     where: { provider_externalId: { provider: PROVIDER, externalId: evt.id } },
