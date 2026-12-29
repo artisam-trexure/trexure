@@ -218,12 +218,42 @@ components:
         detail:
           type: string
       required: [title, status]
+    Settlement:
+      type: object
+      description: >
+        The exchange on Stellar that moved the money. Present only when the payment
+        settled in USDC. Amounts are decimal strings with 7 places.
+      required:
+        [txHash, ledger, explorerUrl, sendAsset, receiveAsset, amountSent, amountExpected, minReceived, amountReceived, rate, slippage]
+      properties:
+        txHash: { type: string }
+        ledger: { type: integer }
+        explorerUrl: { type: string, format: uri }
+        sendAsset: { type: string, example: XLM }
+        receiveAsset: { type: string, example: USDC }
+        amountSent: { type: string }
+        amountExpected: { type: string, description: What the exchange quoted. }
+        minReceived: { type: string, description: The network refuses the exchange below this. }
+        amountReceived: { type: string }
+        rate: { type: string, description: "`receiveAsset` received per 1 `sendAsset`." }
+        slippage:
+          type: string
+          description: Fraction of `amountExpected` that did not arrive ("0.0050000" is 0.5%); negative when more arrived.
     Receipt:
       type: object
       description: >
         The reconciled receipt. Shape mirrors the in-app receipt (corridor,
         amounts, fx, fees, on-chain + fiat legs, privacy flags); fields vary by
-        rail (fiat off-ramp vs pool-wallet).
+        rail (fiat off-ramp vs pool-wallet). `amounts.source.currency` is the
+        payment's asset, for example USDC; it moved on Stellar only when `settlement`
+        is present. Receipts made before 30 Dec 2026 show the corridor's currency
+        (USD) there. `onchain` is the transaction that recorded
+        the payment's commitment. `fees.network` is an estimate, and `fees.anchor` is
+        a text: an amount such as "PHP 25.00", or "Not charged (demo)". With the
+        `mock-anchor` provider the payout is simulated and `fx.rate` is a demo rate.
+      properties:
+        settlement:
+          $ref: "#/components/schemas/Settlement"
       example:
         id: rcpt_demo_fiat_settled_1
         paymentId: pay_123
@@ -233,7 +263,19 @@ components:
           source: { currency: USDC, value: "1500.00" }
           destination: { currency: PHP, value: "84000.00" }
         fx: { rate: "56.00", asOf: "2026-07-01T12:00:00.000Z" }
-        fees: { network: "0.00041 XLM", anchor: "PHP 50.00", platform: "0.00" }
+        fees: { network: "0.00041 XLM", anchor: "Not charged (demo)", platform: "0.00" }
         onchain: { txHash: "abc…", ledger: 3500123, proofHash: "0x…", asset: USDC }
+        settlement:
+          txHash: "def…"
+          ledger: 3500120
+          explorerUrl: "https://stellar.expert/explorer/testnet/tx/def…"
+          sendAsset: XLM
+          receiveAsset: USDC
+          amountSent: "720.0000000"
+          amountExpected: "1500.0000000"
+          minReceived: "1485.0000000"
+          amountReceived: "1500.0000000"
+          rate: "2.0833333"
+          slippage: "0.0000000"
         fiat: { provider: mock-anchor, reference: "demo-1", bankRef: "BDO-DEMO-1500" }
         privacy: { shielded: true, viewKeyDisclosed: false }

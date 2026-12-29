@@ -51,6 +51,23 @@ hash stored in the local database was changed on purpose after the transaction, 
 | Normal | `0x20084ac9…4e5f` | the same | [`21c3b9ee…9568`](https://stellar.expert/explorer/testnet/tx/21c3b9ee5836d9174989a1831ee88ef8d214c6840f9a74afe5512f03e8bd9568), ledger 6507701 | `ONCHAIN_CONFIRMED` |
 | Changed | `0x0c4625e1…3430` | `0x00000000…0000` | [`1852a776…2970`](https://stellar.expert/explorer/testnet/tx/1852a77674a9b2fbc22c84e9be53cb1254cedefb39ecfdf00177885449e02970), ledger 6507702 | `FAILED`, on-chain leg not confirmed, stored hash unchanged, audit entry with both hashes |
 
+## D2: the receipt shows the real settlement
+
+A 3 USDC payment made on 30 Dec 2026 in the app's own screens on a development machine, on testnet: created, settled in USDC,
+paid out (simulated) and reconciled. The receipt's settlement section was compared with the transaction on Horizon.
+
+| | On the receipt | On the network |
+|---|---|---|
+| Settlement | [`3c8e2ec5…e0c8`](https://stellar.expert/explorer/testnet/tx/3c8e2ec58ed353f404ee2fd81cbe0d9a81aea2b06197cdd20a76acb1210ee0c8), ledger 6507756 | Successful path payment, ledger 6507756 |
+| Sent | 2.0301578 XLM | 2.0301578 XLM |
+| Minimum | 2.9700000 USDC | 2.9700000 USDC |
+| Received | 3.0000000 USDC | 3.0000000 USDC |
+| Rate | 1 XLM = 1.4777176 USDC | received / sent |
+| Slippage | 0% | received equals the quote |
+| Commitment record | [`45e3a2ae…f5bf`](https://stellar.expert/explorer/testnet/tx/45e3a2ae3c04b427547ac35cd5008a48c8f1956f528757e2e600fdaf29f0f5bf), ledger 6507757 | A separate transaction |
+
+Receipt as a PDF: [`week-2-receipt.pdf`](week-2-receipt.pdf). The PHP payout is simulated and its rate is a demo rate.
+
 ## D4: the client library is on npm
 
 | | |

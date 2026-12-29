@@ -111,7 +111,7 @@ beforeAll(async () => {
       id: "rcpt_b",
       amounts: { source: { currency: "XLM", value: "50" }, destination: { currency: "PHP", value: "309" } },
       fx: { rate: "6.18" },
-      fees: { network: "0.00041 XLM", anchor: "PHP 25.00", platform: "0.00" },
+      fees: { network: "0.00041 XLM", anchor: "Not charged (demo)", platform: "0.00" },
       slippage: "0.0096",
       onchain: { txHash: "tx_b" },
       fiat: { bankRef: "BANK-B" },
@@ -185,7 +185,7 @@ describe("buildFxSummary", () => {
     expect(agg.totalRealizedFiat).toBe("939");
     expect(agg.totalReferenceFiat).toBe("936");
     expect(agg.totalGainLoss).toBe("3"); // +6 (A) − 3 (B)
-    expect(agg.totalAnchorFees).toBe("75");
+    expect(agg.totalAnchorFees).toBe("50"); // the uncharged one counts as 0 (#324)
     expect(agg.weightedAvgRealizedRate).toBe("6.260000"); // 939 / 150
   });
 

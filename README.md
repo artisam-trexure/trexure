@@ -44,7 +44,7 @@ Trexure's aim is a Stellar-native, ZK-private, auto-reconciling treasury layer t
 - Retry path: `POST /api/payments/[id]/retry-reconcile` re-enqueues reconciliation for a `FAILED` payment.
 
 **Receipts**
-- Stripe-shaped receipt JSON (`GET /api/payments/[id]/receipt`) with corridor, amounts, FX, fees, slippage, on-chain and fiat references, and a `privacy` block.
+- Stripe-shaped receipt JSON (`GET /api/payments/[id]/receipt`) with corridor, amounts, FX, fees, slippage, on-chain and fiat references, and a `privacy` block. A payment settled in USDC also has a `settlement` block with the exchange's transaction hash, rate and slippage.
 - Server-rendered PDF export via signed URL (`GET /api/payments/[id]/receipt/pdf`).
 - Standalone shareable receipt page.
 

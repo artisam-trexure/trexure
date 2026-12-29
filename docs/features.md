@@ -3705,4 +3705,15 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Audit**: `payment.commitment_mismatch` with both hashes, the transaction and the reason. Activity shows it as "On-chain record does not match the payment" (`lib/audit/labels.ts`).
 - **No stored commitment**: such a payment cannot be verified, so it is not confirmed. Every payment the app creates has one.
 - **Not covered**: a payment that moved USDC and then fails this check keeps its `CONFIRMED` settlement. Getting that money back needs a person; the audit entry is the flag.
+
+## [Instawards W2 · D2] The receipt shows the real settlement: hash, rate and slippage — #324
+- **`settlement` block** (`lib/reconcile/receipt.ts`): optional, built only from the saved `PaymentSettlement` once it is confirmed: transaction hash, ledger, explorer link, amounts sent, expected, minimum and received, rate and slippage. The demo PHP rate has no influence on it. All earlier fields are still there, and `onchain` is still the commitment record.
+- **Receipt panel and PDF**: a "Settlement on Stellar" section with a clickable hash. On these receipts the other transaction is labelled "Commitment record" and the old slippage "Payout slippage".
+- **Source amount** carries the payment's asset (`USDC`), not the corridor's currency (`USD`). It moved on Stellar only when the receipt has a `settlement` block. The corridor is unchanged. Reports read the label from the receipt, so a period with receipts from before and after this change lists USD and USDC separately, each with a correct total.
+- **Anchor fee**: "Not charged (demo)" unless the workspace has `anchorFeeFlat` in its anchor settings. Before, every receipt listed PHP 50.00 that was in no total. The FX report counts it as 0. Stored receipts keep their old text.
+- **Labels**: with the Mock Anchor, the panel and PDF say that the payout is simulated and the rate is a demo rate. The network fee is marked as an estimate. These labels also appear on older receipts, because they were always true.
+- **Public ledger view** says that a USDC settlement and its amounts are public too.
+- **PDF layout**: a section stays together on a page, and the footer no longer lands on an empty extra page.
+- **Phone width**: the intent id on the payment page wraps at 320 px.
+- **API document**: `Settlement` schema in `docs/api/openapi.yaml`.
 - **Testnet check**: `docs/instawards/week-2-evidence.md`.

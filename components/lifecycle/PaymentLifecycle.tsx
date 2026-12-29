@@ -111,7 +111,7 @@ export function PaymentLifecycle({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-geist text-headline-lg text-on-surface">Payment Lifecycle</h1>
-          <p className="mt-1 font-mono text-body-sm text-on-surface-variant">intent: {payment.intentId}</p>
+          <p className="mt-1 break-all font-mono text-body-sm text-on-surface-variant">intent: {payment.intentId}</p>
         </div>
       </div>
 

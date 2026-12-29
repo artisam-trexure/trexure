@@ -10,7 +10,7 @@ function Line({ label, value }: { label: string; value: string }): JSX.Element {
   return (
     <div className="flex items-center justify-between gap-4 py-2 border-b border-outline-variant last:border-0">
       <span className="text-body-sm text-on-surface-variant">{label}</span>
-      <span className="font-mono text-body-sm text-on-surface">{value}</span>
+      <span className="min-w-0 break-words text-right font-mono text-body-sm text-on-surface">{value}</span>
     </div>
   );
 }
@@ -26,9 +26,14 @@ type DisplayReceipt = Omit<Receipt, "fx" | "fees" | "slippage" | "fiat" | "oncha
     onchain: Omit<Receipt["onchain"], "proofHash"> & { proofHash?: string; nullifierHash?: string };
   };
 
+const percent = (fraction: string): string => `${(Number(fraction) * 100).toFixed(2)}%`;
+
 export function ReceiptPanel({ receipt, onExport }: { receipt: DisplayReceipt; onExport?: () => void }): JSX.Element {
   const [showJson, setShowJson] = useState(false);
   const json = JSON.stringify(receipt, null, 2);
+  const { settlement } = receipt;
+  // The Mock Anchor pays nobody and uses a fixed rate; a real provider drops the labels.
+  const simulated = receipt.fiat?.provider === "mock-anchor";
 
   return (
     <div className="trx-view-enter flex flex-col items-center gap-stack-md">
@@ -45,17 +50,43 @@ export function ReceiptPanel({ receipt, onExport }: { receipt: DisplayReceipt; o
           <p className="mt-4 font-geist text-display-lg text-on-surface">
             {receipt.amounts.destination.value} {receipt.amounts.destination.currency}
           </p>
+          {simulated && <p className="mt-1 text-body-sm text-on-surface-variant">Simulated bank payout, at a demo rate</p>}
         </div>
 
         {/* body */}
         <div className="px-8 py-6">
           <Line label="Corridor" value={`${receipt.corridor.from} → ${receipt.corridor.to}`} />
           <Line label="Source" value={`${receipt.amounts.source.value} ${receipt.amounts.source.currency}`} />
-          {receipt.fx && <Line label="FX Rate" value={`${receipt.fx.rate}`} />}
-          {receipt.fees && <Line label="Network Fee" value={receipt.fees.network} />}
+          {receipt.fx && <Line label="FX Rate" value={simulated ? `${receipt.fx.rate} (demo)` : receipt.fx.rate} />}
+          {receipt.fees && <Line label="Network Fee" value={`${receipt.fees.network} (estimate)`} />}
           {receipt.fees && <Line label="Anchor Fee" value={receipt.fees.anchor} />}
           {receipt.fees && <Line label="Platform Fee" value={receipt.fees.platform} />}
-          {receipt.slippage != null && <Line label="Slippage" value={receipt.slippage} />}
+          {receipt.slippage != null && <Line label={settlement ? "Payout slippage" : "Slippage"} value={receipt.slippage} />}
+
+          {/* The exchange that moved the USDC (#324); the commitment record is a separate transaction. */}
+          {settlement && (
+            <section aria-label="Settlement on Stellar" className="mt-4 rounded-lg border border-outline-variant bg-surface-container-low p-4">
+              <p className="text-label-mono uppercase tracking-widest font-bold text-primary/70">Settlement on Stellar</p>
+              <div className="mt-2">
+                <Line label="Sent" value={`${settlement.amountSent} ${settlement.sendAsset}`} />
+                <Line label="Expected" value={`${settlement.amountExpected} ${settlement.receiveAsset}`} />
+                <Line label="Minimum" value={`${settlement.minReceived} ${settlement.receiveAsset}`} />
+                <Line label="Received" value={`${settlement.amountReceived} ${settlement.receiveAsset}`} />
+                <Line label="Rate" value={`1 ${settlement.sendAsset} = ${settlement.rate} ${settlement.receiveAsset}`} />
+                <Line label="Slippage" value={percent(settlement.slippage)} />
+                <Line label="Ledger" value={String(settlement.ledger)} />
+              </div>
+              <p className="mt-3 text-body-sm text-on-surface-variant">Settlement transaction</p>
+              <a
+                href={settlement.explorerUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 block min-w-0 text-code-block text-primary underline underline-offset-2 hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              >
+                <Hash value={settlement.txHash} full />
+              </a>
+            </section>
+          )}
 
           {/* Treasury Float Yield (#161 P4) — the two swap hops + accrued yield. */}
           {receipt.yield && (
@@ -84,7 +115,7 @@ export function ReceiptPanel({ receipt, onExport }: { receipt: DisplayReceipt; o
           </div>
 
           <div className="mt-6 bg-surface-container-low rounded-lg border border-outline-variant p-4">
-            <p className="text-label-mono uppercase tracking-widest font-bold text-primary/70">Transaction ID</p>
+            <p className="text-label-mono uppercase tracking-widest font-bold text-primary/70">{settlement ? "Commitment record" : "Transaction ID"}</p>
             <p className="mt-1 min-w-0 text-code-block text-on-surface/80"><Hash value={receipt.onchain.txHash} full copy /></p>
             {receipt.fiat?.bankRef ? (
               <>

@@ -51,6 +51,24 @@ export type PaymentDetail = {
   hasReceipt: boolean;
 };
 
+/**
+ * The exchange that moved the money (#324), built only from the saved
+ * `PaymentSettlement`. Amounts are decimal strings with 7 places.
+ */
+export type SettlementReceipt = {
+  txHash: string;
+  ledger: number;
+  explorerUrl: string;
+  sendAsset: string; // "XLM"
+  receiveAsset: string; // "USDC"
+  amountSent: string;
+  amountExpected: string; // what the quote promised
+  minReceived: string; // below this the network refuses the exchange
+  amountReceived: string;
+  rate: string; // receiveAsset per 1 sendAsset, as executed
+  slippage: string; // fraction of amountExpected; negative when more arrived
+};
+
 // SPEC §6.4 receipt shape
 export type Receipt = {
   id: string;
@@ -68,6 +86,8 @@ export type Receipt = {
   onchain: { txHash: string; ledger: number; proofHash: string; asset: string };
   fiat: { provider: string; reference: string; bankRef: string };
   privacy: { shielded: boolean; viewKeyDisclosed: boolean };
+  /** Present only when the payment moved USDC (#324). `onchain` is the commitment record, not this. */
+  settlement?: SettlementReceipt;
   // Treasury Float Yield (#161 P4) — present only when the idle balance was swept.
   yield?: {
     asset: string;
