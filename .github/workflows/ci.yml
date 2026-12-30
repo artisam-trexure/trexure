@@ -133,6 +133,12 @@ jobs:
         if: failure()
         run: cat next-start.log || true
 
+      # Last, and also after a failure: a new advisory or a registry outage must not hide the test results.
+      # Same threshold as `pnpm run ci`: lower ones are fixed when we update.
+      - name: Dependency audit
+        if: ${{ !cancelled() }}
+        run: pnpm audit --audit-level=high
+
   build:
     name: Next build
     runs-on: ubuntu-latest
@@ -174,6 +180,7 @@ jobs:
         working-directory: zk/verifier
     env:
       RUST_TOOLCHAIN: "1.100.1"
+      CARGO_AUDIT_VERSION: "0.23.0"
     steps:
       - uses: actions/checkout@v4
 
@@ -189,8 +196,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
+            ~/.cargo/bin/cargo-audit
             zk/verifier/target
-          key: cargo-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('zk/verifier/Cargo.lock') }}
+          key: cargo-audit-${{ env.CARGO_AUDIT_VERSION }}-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('zk/verifier/Cargo.lock') }}
 
       - name: Contract tests
         run: cargo test --locked
@@ -200,3 +208,11 @@ jobs:
 
       - name: Build release WASM
         run: cargo build --locked --release --target wasm32v1-none
+
+      # Last, for the same reason as in `quality`.
+      # Accepted advisories, with the reason, are in zk/verifier/.cargo/audit.toml.
+      - name: Dependency audit
+        if: ${{ !cancelled() }}
+        run: |
+          command -v cargo-audit || cargo install cargo-audit --version "$CARGO_AUDIT_VERSION" --locked
+          cargo audit

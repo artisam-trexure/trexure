@@ -3738,3 +3738,10 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **`/privacy`**: everything is optional and based on consent, with a Cookies section: the site sets only cookies it needs. Sign-up, invites, claims and the employee portal have a plain link to it.
 - **Removed**: `ANALYTICS_EXCLUDED_IDS`, because declining does the same.
 - **Not covered**: events sent before this change stay in PostHog until they are deleted there or expire.
+
+## [Security] Dependency updates and an audit in CI — #346
+- **npm**: `minimatch` 11.0.22 → 11.0.31 through an override (it comes in with the lint setup). `pnpm audit` reports no known vulnerabilities.
+- **Rust** (`zk/verifier`): `serde_json` 1.0.157 and `curve25519-dalek` 4.1.4. The compiled contract is unchanged: `stellar contract build` still gives `797ffbf0…`, the deployed code hash.
+- **CI**: `quality` runs `pnpm audit --audit-level=high` and `contracts` runs `cargo audit`. An advisory we accept needs a reason in `zk/verifier/.cargo/audit.toml`.
+- **Not fixed**: `stellar-xdr` 22 (GHSA-x57h-xx53-v53w, moderate) and `soroban-env-host` 22 (GHSA-pm4j-7r4q-ccg8, low), and `crypto-bigint` 0.5 (RUSTSEC-2026-0387). None of them is compiled into the contract; its tests use them, and the `soroban-sdk` macros use `stellar-xdr` at build time. The first two need a newer `soroban-sdk`, which changes the code hash, so the contract would have to be deployed again.
+- Removed `shot.mjs`, a leftover screenshot script.
