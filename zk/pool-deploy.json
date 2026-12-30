@@ -1,12 +1,12 @@
 {
   "network": "testnet",
-  "poolContractId": "CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX",
+  "poolContractId": "CA2YL3NG5PAAE5HEQZOR4O32FT63X5LC6MRX3EPVEPPCOZBMCDJ2XEXR",
   "tokenSac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   "tokenAsset": "native",
   "depth": 4,
-  "deployLedger": 6400939,
-  "deployTx": "f488ef5c215f640e02c3e7cacb69e1d3ccc128e3b521b34722a0cba3c5fd5ee4",
-  "initTx": "00e1249504481f8c0bd661db162585b3d59c0e10f1a70cbff01c9b346d52b83a",
+  "deployLedger": 6498347,
+  "deployTx": "3e257adf25225161a0f82419873ec4ad2428ecadc3b954323e6fd7b47a7d0410",
+  "initTx": "6af3b7630b1b22fe9f297de42937522816690754f8d62241497f5725eeea9ea2",
   "wasmHash": "e60b7cd300b451c0c24db14e2dfaf577aceffd4c94ad3571bae9a4cc6880eea9",
-  "note": "ShieldedPool redeployed on 2026-12-23 (fresh instance of wasm e60b7cd3…). Replaces CCEQ6AY2L6WGTRRMQF73FTRWVGOXSDTNY6AMVRJLZRPYSQKWKFNALKDH, which held 10 deposits whose events had aged out of the RPC, so claims could not be verified. depth-4 tree (#74). Demo-grade trusted setup, testnet only."
+  "note": "ShieldedPool redeployed on 2026-12-29 (fresh instance of wasm e60b7cd3…). Replaces CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX, whose first deposit (2026-12-23) ages out of the RPC on 2026-12-30, after which its claims can no longer be verified. depth-4 tree (#74). Demo-grade trusted setup, testnet only."
 }

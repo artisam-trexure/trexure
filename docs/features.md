@@ -3745,3 +3745,10 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **CI**: `quality` runs `pnpm audit --audit-level=high` and `contracts` runs `cargo audit`. An advisory we accept needs a reason in `zk/verifier/.cargo/audit.toml`.
 - **Not fixed**: `stellar-xdr` 22 (GHSA-x57h-xx53-v53w, moderate) and `soroban-env-host` 22 (GHSA-pm4j-7r4q-ccg8, low), and `crypto-bigint` 0.5 (RUSTSEC-2026-0387). None of them is compiled into the contract; its tests use them, and the `soroban-sdk` macros use `stellar-xdr` at build time. The first two need a newer `soroban-sdk`, which changes the code hash, so the contract would have to be deployed again.
 - Removed `shot.mjs`, a leftover screenshot script.
+
+## [Ops] Fresh shielded pool on testnet (deployed 29 Dec 2026) — #347
+- **New pool** `CA2YL3NG5PAAE5HEQZOR4O32FT63X5LC6MRX3EPVEPPCOZBMCDJ2XEXR`: same code (wasm `e60b7cd3…`), 16 slots. Recorded in `zk/pool-deploy.json`; the `POOL_CONTRACT_ID` default in `lib/env.ts`, `.env.example` and the README follow it.
+- **Why now**: the 23 Dec pool had its first deposit on 23 Dec at 12:29 UTC. The RPC drops that event around 30 Dec 12:30 UTC, and the pool then stops accepting payouts and claims.
+- **Checked on 30 Dec**: code hash, verifying key, token and depth are the same as in the 23 Dec pool, where a payout, a claim and a refused second claim ran the same day. All 5 deposits in the old pool have been claimed.
+- **Switching**: set `POOL_CONTRACT_ID` on `web` and `worker` before promoting this code. The variable also works with the previous version, but this version with the old address answers 503, because the deposit scan starts at the new pool's deploy ledger. Claim links issued for the old pool do not work on the new one.
+- **Limits**: 16 payouts in total. The first deposit was on 30 Dec at 06:19 UTC, so the pool has to be replaced before about 6 Jan 06:19 UTC.
