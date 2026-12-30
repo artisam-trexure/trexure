@@ -431,6 +431,7 @@ p { margin: 0; }
 .prose h2 { font-size: clamp(22px, 2.4vw, 28px); margin: 48px 0 14px; font-variation-settings: "opsz" 48; scroll-margin-top: 96px; }
 .prose h2:first-child { margin-top: 0; }
 .prose h2 .n { font-family: var(--ff-mono); font-size: 14px; color: var(--gold); vertical-align: super; margin-right: 10px; font-weight: 500; }
+.prose h3 { margin: 32px 0 12px; scroll-margin-top: 96px; }
 .prose p { font-size: 16px; color: var(--ink-soft); margin: 0 0 16px; }
 .prose ul { margin: 0 0 18px; padding: 0; list-style: none; }
 .prose li { font-size: 16px; color: var(--ink-soft); padding: 7px 0 7px 26px; position: relative; }

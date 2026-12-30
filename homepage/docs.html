@@ -83,7 +83,7 @@
         </p>
 
         <p><strong>1. Get an API key.</strong> Keys are tenant-scoped. Mint one from the app's
-        <em>API keys</em> settings; it's shown <strong>once</strong>. Treat it like a password —
+        <em>API keys</em> settings (Admin role); it's shown <strong>once</strong>. Treat it like a password —
         send it as <code>Authorization: Bearer &lt;key&gt;</code>, server-to-server only, never in a
         browser bundle.</p>
 
@@ -108,6 +108,19 @@
         <p>A <code>200</code> returns the same receipt document the app renders — corridor,
         amounts, FX, fees, on-chain and fiat legs, and privacy flags.</p>
 
+        <h3 id="sdk">Or use the client library</h3>
+        <p><a href="https://www.npmjs.com/package/@trexure/sdk" target="_blank" rel="noreferrer"><code>@trexure/sdk</code></a>
+        makes the same calls from TypeScript or JavaScript. It has no dependencies and needs Node 18 or later.</p>
+<pre><code>npm install @trexure/sdk</code></pre>
+<pre><code>import { TrexureClient } from "@trexure/sdk";
+
+const trexure = new TrexureClient({ apiKey: process.env.TREXURE_API_KEY });
+const { items } = await trexure.listPayments({ status: "SETTLED", limit: 1 });
+if (!items[0]) throw new Error("This workspace has no settled payment yet.");
+console.log(await trexure.getReceipt(items[0].id));</code></pre>
+        <p>This example is JavaScript. The library returns results as <code>unknown</code>, so in TypeScript
+        give them a type before you use them.</p>
+
         <h2 id="api"><span class="n">02</span>API reference</h2>
         <p>
           Every endpoint is <strong>tenant-scoped</strong>: a key only ever sees its own tenant's
@@ -118,13 +131,15 @@
           <li><strong><code>POST /api/payments</code></strong> — create a payment. Accepts
             <code>recipientRef</code>, <code>amount</code>, <code>sourceAsset</code>,
             <code>targetCurrency</code>, <code>anchorId</code>. Optional
-            <code>Idempotency-Key</code>.</li>
+            <code>Idempotency-Key</code>: the same key with different details is refused with a
+            <code>422</code>, and a <code>409</code> means the first call may still be running.</li>
           <li><strong><code>GET /api/payments</code></strong> — list payments. Supports
             <code>status</code>, <code>corridor</code>, <code>cursor</code>, <code>limit</code>.</li>
           <li><strong><code>GET /api/payments/{id}/receipt</code></strong> — fetch the reconciled
             receipt for one payment.</li>
           <li><strong><code>POST /api/webhooks/endpoints</code></strong> — register a settlement
-            webhook. <code>GET</code> to list, <code>DELETE /{id}</code> to remove.</li>
+            webhook. <code>GET</code> to list, <code>DELETE /{id}</code> to remove. This one needs a
+            signed-in Admin; an API key only works for payments and receipts.</li>
         </ul>
         <p>Response codes on the receipt endpoint:</p>
         <ul>
@@ -137,9 +152,9 @@
         </ul>
         <p class="callout">
           <strong>Machine-readable spec.</strong> An OpenAPI 3 document covering these endpoints
-          ships with the codebase (<code>docs/api/openapi.yaml</code>). A hosted, browsable
-          version of it — and an npm-published SDK — are still to come; today the TypeScript
-          client lives in the repository rather than on the registry.
+          is in the public repository
+          (<a href="https://github.com/artisam-trexure/trexure/blob/main/docs/api/openapi.yaml" target="_blank" rel="noreferrer"><code>docs/api/openapi.yaml</code></a>).
+          A hosted, browsable version of it is still to come.
         </p>
 
         <h2 id="webhooks"><span class="n">03</span>Webhooks</h2>
@@ -191,12 +206,23 @@ function verify(rawBody: string, signature: string, secret: string): boolean {
     "destination": { "currency": "PHP",  "value": "84000.00" }
   },
   "onchain": { "txHash": "abc…", "ledger": 3500123, "asset": "USDC" },
+  "settlement": {
+    "txHash": "def…", "ledger": 3500122,
+    "explorerUrl": "https://stellar.expert/explorer/testnet/tx/def…",
+    "sendAsset": "XLM", "receiveAsset": "USDC",
+    "amountSent": "1015.0789000", "amountExpected": "1500.0000000",
+    "minReceived": "1485.0000000", "amountReceived": "1500.0000000",
+    "rate": "1.4777177", "slippage": "0.0000000"
+  },
   "fiat":    { "provider": "mock-anchor", "bankRef": "BDO-DEMO-1500" },
   "privacy": { "shielded": true, "viewKeyDisclosed": false }
 }</code></pre>
         <ul>
-          <li><strong><code>onchain</code></strong> — the Stellar leg: real transaction hash and
-            ledger sequence, verifiable on any explorer.</li>
+          <li><strong><code>onchain</code></strong> — the transaction that recorded the payment's
+            commitment: real hash and ledger sequence, verifiable on any explorer.</li>
+          <li><strong><code>settlement</code></strong> — the exchange that moved the money on Stellar:
+            its own transaction hash, the amounts sent and received, the least that was allowed to
+            arrive, the rate and the slippage. Present only when the payment settled in USDC.</li>
           <li><strong><code>fiat</code></strong> — the off-chain leg, named by provider so you can
             always tell a simulated payout from a real one.</li>
           <li><strong><code>privacy</code></strong> — whether the payment was shielded, and whether
@@ -217,8 +243,9 @@ function verify(rawBody: string, signature: string, secret: string): boolean {
             <code>/api/**</code>, and a middleware layer enforcing the session gate plus a strict
             nonce-based CSP and HSTS.</li>
           <li><strong>Worker service (BullMQ)</strong> — a <code>watch-onchain</code> job that
-            confirms commitments against Soroban events, and a <code>reconcile</code> job that
-            matches the on-chain and fiat legs.</li>
+            confirms a payment only by an event that carries its own commitment, a
+            <code>reconcile</code> job that matches the on-chain and fiat legs, and a job that
+            finishes settlements the network was slow to confirm.</li>
           <li><strong>Data</strong> — PostgreSQL 17 via Prisma 7 (with a query extension that
             forces a tenant scope on every tenant-owned read and write), Redis for queues, rate
             limits and idempotency, and S3-compatible object storage for receipt PDFs.</li>
@@ -247,15 +274,17 @@ function verify(rawBody: string, signature: string, secret: string): boolean {
         <p>
           A second entrypoint, <code>shielded_transfer</code>, records a payment's commitment
           on-chain as a contract event (<code>topics = (intentId,)</code>,
-          <code>data = commitment</code>) that the <code>watch-onchain</code> worker confirms
-          against.
+          <code>data = (sender, commitment)</code>) that the <code>watch-onchain</code> worker confirms
+          against. The sender has to authorize the call, and each intent can be recorded only once: a
+          repeat is refused. <code>is_recorded</code> tells whether an intent is already on-chain.
         </p>
         <p class="callout">
           <strong>Honest scope.</strong> The circuit is deliberately minimal — knowledge-of-opening
           of a commitment. What's real is the <em>cryptographic machinery</em>: a genuine Groth16
           proof, a genuine on-chain pairing verification, and a tampered statement that gets
           rejected. <code>shielded_transfer</code> is a <em>commitment recorder</em>: it anchors the
-          intent and commitment on-chain but does not itself move tokens. A richer privacy-pool
+          intent and commitment on-chain but does not itself move tokens; a USDC payment moves them
+          in a separate transaction, <a href="#settlement">described below</a>. A richer privacy-pool
           circuit swaps in behind the same prove/verify interface.
         </p>
 
@@ -283,6 +312,25 @@ function verify(rawBody: string, signature: string, secret: string): boolean {
           where the rail is switched on.
         </p>
 
+        <h3 id="settlement">How a USDC payment settles</h3>
+        <p>
+          Before a USDC payment is recorded, Trexure exchanges XLM for exactly that amount of USDC on
+          Stellar's built-in exchange, with a path payment. The payment sets a minimum, 1% below the
+          quote by default, and the network refuses the exchange if less would arrive.
+        </p>
+        <ul>
+          <li><strong>Refused:</strong> nothing is sent and no payment is created. The message says why.</li>
+          <li><strong>Outcome unclear:</strong> the payment is saved with the transaction hash. The worker
+            looks it up and finishes the payment or marks it failed. It never pays twice.</li>
+          <li><strong>What is public:</strong> the exchange and its amounts are visible on the ledger, like
+            the payment's amount. Your company's name and the recipient are not.</li>
+        </ul>
+        <p>
+          Today the USDC goes to a testnet account that stands in for the payout provider, not to the
+          recipient. The minimum protects against a change after the quote; it does not check the
+          quote against an outside price.
+        </p>
+
         <h2 id="selfhost"><span class="n">08</span>Running it yourself</h2>
         <p>
           Trexure runs locally on a standard stack: Node 22 with pnpm, PostgreSQL 17, Redis 7 and
@@ -292,10 +340,10 @@ function verify(rawBody: string, signature: string, secret: string): boolean {
           needed if you want to rebuild the verifier.
         </p>
         <p class="callout">
-          <strong>The source isn't public yet.</strong> The repository is currently private, so
-          there is no public clone URL or published license to link here. If you're evaluating
-          Trexure and want access to the code or the full setup guide,
-          <a href="index.html#contact">get in touch</a> and we'll arrange it.
+          <strong>The source is public</strong> under the MIT License:
+          <a href="https://github.com/artisam-trexure/trexure" target="_blank" rel="noreferrer">github.com/artisam-trexure/trexure</a>.
+          The full setup guide is
+          <a href="https://github.com/artisam-trexure/trexure/blob/main/docs/running-locally.md" target="_blank" rel="noreferrer"><code>docs/running-locally.md</code></a>.
         </p>
 
         <h2 id="honesty"><span class="n">09</span>What's real vs. simulated</h2>
@@ -307,18 +355,19 @@ function verify(rawBody: string, signature: string, secret: string): boolean {
         <ul>
           <li><strong>Real.</strong> The Groth16 proof and its on-chain BLS12-381 pairing check.
             The Stellar transactions, hashes and ledger sequences on the on-chain leg. The
+            exchange of XLM for USDC behind a USDC payment, in test currency. The
             shielded pool withdrawal and its nullifier-based double-spend protection. The
             reconciliation engine, the receipt, and every signature on every webhook.</li>
           <li><strong>Simulated, on purpose.</strong> The fiat off-ramp is a mock anchor that fires
             a genuinely signed webhook at the real reconciliation endpoint — so everything
-            downstream of the provider is production code. FX rates come from a fixed demo table
+            downstream of the provider is production code. The PHP rate comes from a fixed demo table
             rather than a live quote API. The treasury-yield swap leg is simulated rather than
             routed through a real DEX.</li>
           <li><strong>Testnet only.</strong> No real funds move anywhere in the system today.</li>
         </ul>
         <p>
           Each of those seams sits behind an interface built to be swapped — a real anchor over
-          SEP-24/31, a real DEX path payment — without changing the engine around it.
+          SEP-24/31, a live PHP rate — without changing the engine around it.
         </p>
 
       </div>
@@ -346,6 +395,7 @@ function verify(rawBody: string, signature: string, secret: string): boolean {
       <div class="footer-col">
         <h4>Developers</h4>
         <a href="docs.html#quickstart">Quickstart</a>
+        <a href="docs.html#sdk">Client library</a>
         <a href="docs.html#api">API reference</a>
         <a href="docs.html#webhooks">Webhooks</a>
         <a href="docs.html#architecture">Architecture</a>

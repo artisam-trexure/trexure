@@ -82,7 +82,7 @@
         <span class="eyebrow reveal">See it in action</span>
         <h2 class="reveal d1" style="margin-top:18px">Watch Trexure work.</h2>
       </div>
-      <p class="lead reveal d2">Five short demos — from sending a shielded batch to running employee payroll and exporting an auditor-ready report.</p>
+      <p class="lead reveal d2">Six short demos — from sending a shielded batch to running employee payroll and exporting an auditor-ready report.</p>
     </div>
 
     <div class="demo-carousel reveal d2">
@@ -188,6 +188,75 @@
   </div>
 </section>
 
+<!-- ===================== WHAT'S NEW ===================== -->
+<section class="section features" id="new">
+  <div class="wrap">
+    <div class="sec-head">
+      <div>
+        <span class="eyebrow reveal">New in December 2026</span>
+        <h2 class="reveal d1" style="margin-top:18px">Payments that settle,<br />and can prove it.</h2>
+      </div>
+      <p class="lead reveal d2">What we built in the last two weeks. All of it runs on Stellar testnet: the USDC goes to a test account that stands in for the payout provider, and the bank payout is simulated.</p>
+    </div>
+
+    <div class="report-grid">
+      <article class="feat reveal d1">
+        <div class="feat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/><circle cx="12" cy="12" r="1.4" stroke="#D4AF37"/></svg>
+        </div>
+        <h3>Settles in USDC</h3>
+        <p>A USDC payment now makes a real exchange on Stellar’s built-in exchange. At least 99% of the quote has to arrive, or nothing is sent.</p>
+        <div class="fmts"><span class="fmt">Stellar testnet</span></div>
+      </article>
+
+      <article class="feat reveal d2">
+        <div class="feat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M9 13l2 2 4-4" stroke="#D4AF37"/></svg>
+        </div>
+        <h3>Receipts with the real settlement</h3>
+        <p>The receipt and its PDF show the settlement’s transaction hash, what was sent and received, the rate and the slippage. Each hash opens on a public explorer.</p>
+        <div class="fmts"><span class="fmt">PDF</span><span class="fmt">JSON</span></div>
+      </article>
+
+      <article class="feat reveal d3">
+        <div class="feat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2" stroke="#D4AF37"/></svg>
+        </div>
+        <h3>Recorded once, by the right sender</h3>
+        <p>The payment contract only accepts a record its sender has authorized, and refuses the same payment twice.</p>
+        <div class="fmts"><span class="fmt">Contract</span></div>
+      </article>
+
+      <article class="feat reveal d1">
+        <div class="feat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v5.5c0 4.8-3.4 8.6-8 9.5-4.6-.9-8-4.7-8-9.5V6l8-3z"/><path d="M9 12l2 2 4-4" stroke="#D4AF37"/></svg>
+        </div>
+        <h3>Confirmed by its own proof</h3>
+        <p>Before a payment is confirmed, the record on the ledger is compared with the one we stored. If they differ, the payment fails and the audit log says why.</p>
+        <div class="fmts"><span class="fmt">Reconciliation</span></div>
+      </article>
+
+      <article class="feat reveal d2">
+        <div class="feat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/><path d="M13.5 5l-3 14" stroke="#D4AF37"/></svg>
+        </div>
+        <h3>Client library on npm</h3>
+        <p>Create payments, list them and fetch receipts from your own code with <a href="https://www.npmjs.com/package/@trexure/sdk" target="_blank" rel="noreferrer">@trexure/sdk</a>. TypeScript, no dependencies.</p>
+        <div class="fmts"><span class="fmt">npm install @trexure/sdk</span></div>
+      </article>
+
+      <article class="feat reveal d3">
+        <div class="feat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16.5 11l1.8 1.8L21.5 9.5" stroke="#D4AF37"/></svg>
+        </div>
+        <h3>Roles, and a choice about analytics</h3>
+        <p>Only Admin and Finance can create payments, and only Admin can change keys and settings. Product analytics is sent only if you accept it.</p>
+        <div class="fmts"><span class="fmt">Security</span></div>
+      </article>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== FEATURES ===================== -->
 <section class="section features" id="features">
   <div class="wrap">
@@ -224,7 +293,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M9 8h6M9 12h6M9 16h3" stroke="#D4AF37"/></svg>
         </div>
         <h3>Stripe-style receipts</h3>
-        <p>FX, fees, slippage, both references, and a privacy block — in one JSON object that pipes straight into your accounting.</p>
+        <p>FX, fees, the settlement’s rate and slippage, both references, and a privacy block — in one JSON object that pipes straight into your accounting.</p>
       </article>
 
       <article class="feat reveal d4">
@@ -487,6 +556,7 @@
       <div class="footer-col">
         <h4>Product</h4>
         <a href="https://app.trexure.xyz">Open the app</a>
+        <a href="#new">What's new</a>
         <a href="#features">Features</a>
         <a href="#how">How it works</a>
         <a href="#batch">Batch payments</a>
@@ -497,6 +567,7 @@
         <h4>Developers</h4>
         <a href="docs.html">Documentation</a>
         <a href="docs.html#quickstart">Quickstart</a>
+        <a href="docs.html#sdk">Client library</a>
         <a href="docs.html#api">API reference</a>
         <a href="docs.html#architecture">Architecture</a>
         <a href="docs.html#zk">The ZK layer</a>

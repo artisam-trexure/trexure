@@ -30,7 +30,7 @@ disclosure, and a shared **`intentId`** as the correlation key. They differ in
 
 ## Rail A — Private on-chain transfer (crypto payout)
 
-**Status: in build — #59 (Approach A). Testnet, demo-grade, unaudited.**
+**Status: live on testnet. Demo-grade, unaudited.**
 
 Real XLM moves **on-chain**, with the payer↔recipient link hidden in
 zero-knowledge:
@@ -60,7 +60,15 @@ The real value movement is the **fiat off-ramp**; the chain holds the proof.
 
 1. **Shield** — payment created with an encrypted payload + on-chain ZK
    commitment (`shielded_transfer` event carrying the `intentId`). `watch-onchain`
-   confirms it and writes the **`ONCHAIN` leg**.
+   confirms it, only if the event carries the commitment stored for that payment, and
+   writes the **`ONCHAIN` leg**.
+   - **USDC payments settle first** (`ENABLE_USDC_SETTLEMENT`): before the commitment is
+     recorded, XLM is exchanged for exactly the payment's amount of USDC with a path
+     payment through Stellar's built-in exchange. The network refuses it below the minimum
+     (1% under the quote by default), and then no payment is created. The USDC goes to a
+     testnet account that stands in for the payout provider. The payment cannot become
+     `SETTLED` before this exchange is confirmed, and the receipt shows its hash, rate and
+     slippage.
 2. **Off-ramp** — the crypto→PHP conversion + bank payout is executed by a real
    **anchor / VASP** (in the PH: **PDAX**, see below). On completion it fires a
    signed webhook (same contract as the Mock Anchor) carrying the same
@@ -70,7 +78,8 @@ The real value movement is the **fiat off-ramp**; the chain holds the proof.
    → `SETTLED` + Stripe-style receipt. Idempotent on `(paymentId, legType)`.
 
 **Privacy model:** *shielded footprint + selective disclosure.* The public ledger
-reveals nothing (only a commitment). The real details are encrypted and readable
+shows a commitment, the amount and the asset, and for a USDC payment also the exchange, but
+not the company or the recipient. The real details are encrypted and readable
 **only** with the tenant's view key — for the company, its accountant, or a
 regulator it chooses.
 
@@ -88,7 +97,7 @@ regulator it chooses.
 | | Rail A — on-chain transfer (#59) | Rail B — fiat payout (today) |
 |---|---|---|
 | Where value moves | **On-chain** (real XLM) | **Fiat side** (bank), off-ramped by an anchor |
-| On-chain role | The actual transfer | Commitment / proof only |
+| On-chain role | The actual transfer | Commitment / proof, plus an XLM → USDC exchange for USDC payments |
 | "Reconciliation" | **None** — the withdraw tx *is* settlement | Match **on-chain leg ↔ fiat leg** by `intentId` |
 | Correctness guaranteed by | ZK proof + nullifier, on-chain | Worker match (corridor + FX tolerance), two arrivals |
 | Privacy = | Unlinkability (ZK) | Shielded footprint + view-key selective disclosure |
@@ -129,9 +138,10 @@ Exchange, a BSP-licensed VASP).
 | Capability | Status |
 |---|---|
 | Rail B — fiat payout, shielded + reconciled → receipt | ✅ Live (anchor = Mock Anchor) |
+| Rail B — USDC settlement through Stellar's built-in exchange | ✅ Live on testnet since 30 Dec 2026 (to a stand-in account) |
 | Rail B — real PH off-ramp via **PDAX** | 🔭 Planned (verify API/anchor status above) |
 | Rail A — private on-chain XLM transfer | ✅ Live on testnet — our own `ShieldedPool` (#59, default) **or Stellar Private Payments** behind `ENABLE_SPP_RAIL` (epic #266; shared ecosystem pool, ~2,900-note anonymity set). See `docs/spp/README.md`. |
-| Unified "choose your payout rail" UX | 🔭 Planned (once Rail A lands + a real anchor is wired) |
+| Unified "choose your payout rail" UX | 🔭 Planned (once a real anchor is wired) |
 
 > Cross-refs: reconciliation code — `lib/reconcile/matcher.ts`,
 > `worker/jobs/watch-onchain.ts`. On-chain private transfer — epic #59 (#60–#65).

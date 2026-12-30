@@ -1,0 +1,24 @@
+Workspace,Time (Philippine time),Event,What it means
+Existing workspace (before the test),2026-12-23 20:47:25,payment_created,Created a payment
+Existing workspace (before the test),2026-12-23 20:49:24,payment_created,Created a payment
+Existing workspace (before the test),2026-12-23 22:03:40,employee_added,Added an employee
+Existing workspace (before the test),2026-12-23 22:15:48,payroll_run_created,Created a payroll draft
+Existing workspace (before the test),2026-12-23 22:16:34,payment_created,Created a payment
+Tester 1,2026-12-23 23:45:21,signup_completed,Created a workspace
+Tester 1,2026-12-23 23:56:40,payment_created,Created a payment
+Tester 1,2026-12-24 00:09:33,disclosure_link_created,Created a shareable proof link
+Tester 1,2026-12-24 00:18:07,employee_added,Added an employee
+Tester 1,2026-12-24 00:19:09,employee_added,Added an employee
+Tester 1,2026-12-24 00:22:20,payroll_run_created,Created a payroll draft
+Tester 1,2026-12-24 00:32:06,disclosure_link_created,Created a shareable proof link
+Tester 1,2026-12-24 00:45:30,claim_completed,Claimed a payment (simulated bank payout)
+New workspace A (sign-up only),2026-12-24 15:26:12,signup_completed,Created a workspace
+New workspace B (sign-up only),2026-12-24 15:30:41,signup_completed,Created a workspace
+Tester 2,2026-12-24 15:55:08,signup_completed,Created a workspace
+Tester 2,2026-12-24 15:59:50,payment_created,Created a payment
+Tester 2,2026-12-24 16:25:31,employee_added,Added an employee
+Tester 2,2026-12-24 16:26:07,employee_added,Added an employee
+Tester 2,2026-12-24 16:28:36,payroll_run_created,Created a payroll draft
+Tester 2,2026-12-24 16:31:21,disclosure_link_created,Created a shareable proof link
+Tester 2,2026-12-24 16:44:30,claim_completed,Claimed a payment (simulated bank payout)
+New workspace C (31 Dec),2026-12-31 01:34:54,payment_created,Created a payment

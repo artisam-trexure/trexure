@@ -3757,3 +3757,9 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Problem**: `syncPoolLeaves` (`lib/pool/sync.ts`) started at the `deployLedger` in `zk/pool-deploy.json`, even when `POOL_CONTRACT_ID` pointed at another pool. After recording a new pool, a deployment still on the old one missed its earlier deposits and answered 503.
 - **Fix**: that ledger is only used for the recorded pool. Any other pool is scanned from the start of the RPC's history (about 7 days).
 - **Effect**: at the next redeploy, `POOL_CONTRACT_ID` and the code can be switched in either order. This replaces the order given in the entry above.
+
+## [Docs] Homepage, documentation and user testing for the last two weeks
+- **Homepage** (`homepage/index.html`): a "New in December 2026" section on USDC settlement, receipts, the payment contract, the commitment check, the npm library, and roles and analytics consent. It says that all of this runs on testnet and that the bank payout is simulated.
+- **Documentation page** (`homepage/docs.html`): client library, how a USDC payment settles, the receipt's `settlement` block, sender authorization and repeated intents. It no longer says that the source is private and that the SDK is not on npm.
+- **README and `docs/`**: brought in line with the current contract, settlement, roles, environment variables and pool limits. `docs/payment-rails.md` said that the ledger reveals only a commitment; the amount and asset are public too.
+- **`user-testing/`**: the guides, the Week 1 answers without personal details, and what changed because of them. Names, recordings and screenshots stay out, because this repository is mirrored publicly.
