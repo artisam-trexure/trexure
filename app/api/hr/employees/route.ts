@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     }
 
     const employee = await onboardEmployee(session.tenantId, session.id, parsed.data);
-    track("employee_added", { tenantId: session.tenantId, userId: session.id });
+    track("employee_added", req, { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json({ employee }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

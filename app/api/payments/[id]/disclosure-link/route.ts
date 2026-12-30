@@ -25,7 +25,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
 
     const minted = await createDisclosureLink(session.tenantId, id, session.id);
-    track("disclosure_link_created", { tenantId: session.tenantId, userId: session.id });
+    track("disclosure_link_created", req, { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json(minted, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

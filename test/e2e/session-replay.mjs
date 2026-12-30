@@ -77,7 +77,7 @@ try {
   await page.getByLabel("Username").fill(process.env.SEED_ADMIN_USERNAME ?? "admin");
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  const banner = page.getByRole("region", { name: "Session recording" });
+  const banner = page.getByRole("region", { name: "Analytics" });
   await banner.waitFor();
   await settle();
   check(relayed().length === 0, "no replay request before a choice");
@@ -89,7 +89,7 @@ try {
 
   await page.goto(`${BASE}/privacy`);
   await page.getByRole("button", { name: "Turn on" }).click();
-  await page.getByText("Session recording is on for you.").waitFor();
+  await page.getByText("Analytics is on for you.").waitFor();
 
   // Everything a person could read, or find in an attribute, on the recorded pages.
   const readable = new Set();

@@ -3729,3 +3729,12 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Phone width**: the intent id on the payment page wraps at 320 px.
 - **API document**: `Settlement` schema in `docs/api/openapi.yaml`.
 - **Testnet check**: `docs/instawards/week-2-evidence.md`.
+
+## [Analytics] One consent choice for events and session replay — #343
+- **Before**: only session replay asked for consent. The server-side events were sent for everyone.
+- **One banner** in the signed-in workspace, "Help us improve Trexure", shown when `ENABLE_ANALYTICS` or `ENABLE_SESSION_REPLAY` is on. The choice (cookie `trexure_analytics_consent`, per user) covers both and can be changed on `/privacy`.
+- **On the server**: `track()` takes the request, reads the choice from it and sends nothing before a yes, after a no, or with another user's yes.
+- **Events removed**: `signup_completed`, `portal_activated`, `claim_completed` and payments made with an API key, because nobody can have accepted at that point. The properties `source`, `method` and `role` went with them.
+- **`/privacy`**: everything is optional and based on consent, with a Cookies section: the site sets only cookies it needs. Sign-up, invites, claims and the employee portal have a plain link to it.
+- **Removed**: `ANALYTICS_EXCLUDED_IDS`, because declining does the same.
+- **Not covered**: events sent before this change stay in PostHog until they are deleted there or expire.

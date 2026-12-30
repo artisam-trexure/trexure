@@ -13,7 +13,6 @@ import { AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
 import { Prisma } from "@/lib/generated/prisma/client";
 import type { SignupInput } from "@/lib/validation/auth";
-import { track } from "../analytics";
 
 // Prisma 7's `Bytes` input type is `Uint8Array<ArrayBuffer>`; Node `Buffer`s
 // aren't assignable under strict TS even though a Buffer IS a Uint8Array at
@@ -168,6 +167,5 @@ export async function completeSignup(
     }),
   ]);
   logger.info({ tenantId: provisioned.tenantId, ip }, "auth.signup.success");
-  track("signup_completed", { tenantId: provisioned.tenantId, userId: provisioned.userId });
   return provisioned;
 }

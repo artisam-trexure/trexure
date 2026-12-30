@@ -114,7 +114,7 @@ export async function POST(req: Request): Promise<Response> {
     if (idemKey) {
       await setCachedIdempotent(scope, idemKey, result.id, DEFAULT_TTL_SEC, fingerprint);
     }
-    track("payment_created", { tenantId, userId }, { source: userId ? "app" : "api" });
+    if (userId) track("payment_created", req, { tenantId, userId }); // an API key has no one who could accept
 
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

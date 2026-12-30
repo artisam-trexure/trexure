@@ -24,7 +24,7 @@ vi.mock("@/lib/auth/session", async () => {
   };
 });
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: (n: string) => (n === "trexure_replay_consent" && h.consent ? { value: h.consent } : undefined) }),
+  cookies: async () => ({ get: (n: string) => (n === "trexure_analytics_consent" && h.consent ? { value: h.consent } : undefined) }),
 }));
 
 import { GET } from "./array/[token]/config/route";

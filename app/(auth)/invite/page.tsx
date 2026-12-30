@@ -2,7 +2,7 @@ import type { JSX } from "react";
 import Link from "next/link";
 
 import { Logo } from "@/components/ui/Logo";
-import { PrivacyNote } from "@/components/ui/PrivacyNote";
+import { PrivacyLink } from "@/components/ui/PrivacyLink";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { authorizeInvitation } from "@/lib/team/invitation";
 import { AcceptInviteForm } from "./AcceptInviteForm";
@@ -60,7 +60,7 @@ export default async function InvitePage({
             Sign in
           </Link>
         </p>
-        <PrivacyNote className="mt-3" />
+        <PrivacyLink className="mt-3" />
       </div>
     </div>
   );

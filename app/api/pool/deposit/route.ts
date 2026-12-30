@@ -35,7 +35,7 @@ export async function POST(req: Request): Promise<Response> {
     }
 
     const result = await createPoolDeposit(parsed.data);
-    track("treasury_deposited", { tenantId: session.tenantId, userId: session.id }, { rail: "pool" });
+    track("treasury_deposited", req, { tenantId: session.tenantId, userId: session.id }, { rail: "pool" });
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

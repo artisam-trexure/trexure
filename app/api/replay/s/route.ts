@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
+import { analyticsConsent, replayToken } from "@/lib/analytics/server";
 import { assertSameOrigin } from "@/lib/auth/csrf";
 import { enforceRateLimit } from "@/lib/auth/rate-limit";
 import { requireSession } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { AppError, problem } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
-import { replayConsent, replayToken } from "@/lib/replay/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ export async function POST(req: Request): Promise<Response> {
     if (!replayToken()) return problem(404, "Not found");
     // The recorder cannot send our CSRF token; a cross-site page is refused here.
     if (!assertSameOrigin(req.headers)) return problem(403, "Forbidden", "Cross-site request refused");
-    if ((await replayConsent(user)) !== "accepted") {
+    if ((await analyticsConsent(user)) !== "accepted") {
       return problem(403, "Forbidden", "Session recording was not accepted");
     }
     const limited = await enforceRateLimit(`replay:${user.id}`, RATE);

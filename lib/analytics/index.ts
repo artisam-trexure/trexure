@@ -1,6 +1,7 @@
 import "server-only";
 import { env } from "../env";
 import { logger } from "../log";
+import { consentFromHeader } from "./consent";
 
 /**
  * Privacy-safe product analytics (#291).
@@ -10,19 +11,20 @@ import { logger } from "../log";
  * claim/activation tokens, form fields, DOM text) can leak into an event.
  *
  * What an event carries (#291 scope 3: identify by user, group by tenant):
- *   - `distinct_id` = `user:<userId>` when a signed-in user (or an activating
- *     employee) acted, else `tenant:<tenantId>` (API-key calls, recipient claims).
+ *   - `distinct_id` = `user:<userId>`, the signed-in user who acted.
  *   - `$groups.tenant` = the tenant id on every event, so funnels can be read
  *     per person or per workspace. Ids are internal cuids.
  *   - only allowlisted, short enum-like properties (`sanitizeProperties`).
  * Never: emails, names, wallet addresses, amounts, currencies, tokens, IPs.
+ *
+ * Only for a user who accepted (#343). So nothing is sent where nobody can have
+ * accepted yet: sign-up, API keys, recipient claims and the employee portal.
  *
  * Off unless ENABLE_ANALYTICS=true and POSTHOG_KEY is set. Tracking never
  * throws and never delays the request it describes.
  */
 
 export const ANALYTICS_EVENTS = [
-  "signup_completed",
   "teammate_invited",
   "employee_added",
   "treasury_deposited",
@@ -32,18 +34,16 @@ export const ANALYTICS_EVENTS = [
   "payment_created",
   "receipt_downloaded",
   "disclosure_link_created",
-  "portal_activated",
-  "claim_completed",
 ] as const;
 
 export type AnalyticsEvent = (typeof ANALYTICS_EVENTS)[number];
 
 /** Property keys an event may carry. Anything else is dropped. */
-export const ALLOWED_PROPERTIES = ["source", "rail", "role", "method"] as const;
+export const ALLOWED_PROPERTIES = ["rail"] as const;
 type AllowedProperty = (typeof ALLOWED_PROPERTIES)[number];
 export type AnalyticsProperties = Partial<Record<AllowedProperty, string>>;
 
-// Short lowercase identifiers only (e.g. "api", "pool", "wallet"): rules out
+// Short lowercase identifiers only (e.g. "pool"): rules out
 // amounts ("1200.00"), addresses (G…, 56 chars), emails ("@") and free text.
 const SAFE_VALUE = /^[a-z][a-z0-9_-]{0,23}$/;
 
@@ -56,8 +56,8 @@ export function sanitizeProperties(input: Record<string, unknown> = {}): Analyti
   return out;
 }
 
-/** Who an event is about: always the tenant, plus the acting user when there is one. */
-export type AnalyticsActor = { tenantId: string; userId?: string | null };
+/** Who an event is about: the signed-in user who acted, and their workspace. */
+export type AnalyticsActor = { tenantId: string; userId: string };
 
 export function buildCapturePayload(
   apiKey: string,
@@ -69,7 +69,7 @@ export function buildCapturePayload(
   return {
     api_key: apiKey,
     event,
-    distinct_id: actor.userId ? `user:${actor.userId}` : `tenant:${actor.tenantId}`,
+    distinct_id: `user:${actor.userId}`,
     timestamp: now.toISOString(),
     properties: {
       ...sanitizeProperties(properties),
@@ -92,11 +92,18 @@ export function storageLocation(host: string): string | null {
 
 let warnedMissingKey = false;
 
-/** Record a product event. Fire-and-forget: never throws, never awaited by callers. */
-export function track(event: AnalyticsEvent, actor: AnalyticsActor, properties?: Record<string, unknown>): void {
+/**
+ * Record a product event if the user accepted analytics; `req` carries their choice.
+ * Fire-and-forget: never throws, never awaited by callers.
+ */
+export function track(
+  event: AnalyticsEvent,
+  req: Request,
+  actor: AnalyticsActor,
+  properties?: Record<string, unknown>,
+): void {
   if (!env.ENABLE_ANALYTICS) return;
-  // Someone who objected (#327): nothing is recorded about them, nor about a workspace that did.
-  if (env.ANALYTICS_EXCLUDED_IDS.some((id) => id === actor.userId || id === actor.tenantId)) return;
+  // Before the consent check: without a key there is no banner, so nobody can have accepted.
   if (!env.POSTHOG_KEY) {
     if (!warnedMissingKey) {
       warnedMissingKey = true;
@@ -104,6 +111,7 @@ export function track(event: AnalyticsEvent, actor: AnalyticsActor, properties?:
     }
     return;
   }
+  if (consentFromHeader(req.headers.get("cookie"), actor.userId) !== "accepted") return;
   const key = env.POSTHOG_KEY;
   // Everything, including building the request, runs inside the promise chain so
   // a synchronous throw (bad host, a stubbed or missing fetch) is logged, never

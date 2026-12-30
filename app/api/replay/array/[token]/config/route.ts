@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth/session";
 import { AppError, problem } from "@/lib/http/problem";
-import { replayToken } from "@/lib/replay/server";
+import { replayToken } from "@/lib/analytics/server";
 
 export const dynamic = "force-dynamic";
 

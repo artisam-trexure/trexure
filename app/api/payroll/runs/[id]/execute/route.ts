@@ -46,7 +46,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
     });
 
-    track("payroll_run_executed", { tenantId: session.tenantId, userId: session.id });
+    track("payroll_run_executed", req, { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json({ run, paid, failed });
   } catch (e) {
     return problemFromError(e);

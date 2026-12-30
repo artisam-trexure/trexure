@@ -1,7 +1,7 @@
 import type { JSX, ReactNode } from "react";
 
 import { Logo } from "@/components/ui/Logo";
-import { PrivacyNote } from "@/components/ui/PrivacyNote";
+import { PrivacyLink } from "@/components/ui/PrivacyLink";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +26,7 @@ export default function ReceiverLayout({ children }: { children: ReactNode }): J
         <div className="mx-auto w-full max-w-3xl px-4 py-8">{children}</div>
       </main>
       <footer className="mx-auto w-full max-w-3xl px-4 py-6">
-        <PrivacyNote />
+        <PrivacyLink />
       </footer>
     </div>
   );

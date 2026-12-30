@@ -59,7 +59,7 @@ export async function POST(req: Request): Promise<Response> {
       ip: clientIp(req),
     });
 
-    if (!runId) track("payroll_run_created", { tenantId: session.tenantId, userId: session.id });
+    if (!runId) track("payroll_run_created", req, { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json({ run }, { status: runId ? 200 : 201 });
   } catch (e) {
     return problemFromError(e);

@@ -16,7 +16,6 @@ import { markNotificationsClaimedForPayment } from "@/lib/receiver/notifications
 import { logger } from "@/lib/log";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { ClaimInput, ClaimBankPayout } from "@/lib/validation/pool";
-import { track } from "../analytics";
 
 /**
  * Receiver claim dispatch (P3–P5). Validates + routes:
@@ -87,7 +86,6 @@ export async function submitClaim(auth: ClaimAuth, input: ClaimInput): Promise<C
   await markNotificationsClaimedForPayment(payment.id).catch((err: unknown) =>
     logger.warn({ err, paymentId: payment.id }, "failed to clear claim notifications"),
   );
-  track("claim_completed", { tenantId: payment.tenantId }, { method: result.method });
   return result;
 }
 

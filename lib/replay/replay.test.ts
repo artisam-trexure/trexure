@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { consentCookie, readConsent, REPLAY_CONSENT_COOKIE } from "./consent";
 import { recordedPage, replayUrl } from "./pages";
 
 describe("pages that may be recorded", () => {
@@ -25,15 +24,4 @@ describe("pages that may be recorded", () => {
     expect(replayUrl("https://app.test/claim/access?t=token")).toBe("https://app.test/other");
     expect(replayUrl("not a url")).toBe("/other");
   });
-});
-
-describe("consent cookie", () => {
-  const valueOf = (cookie: string) => cookie.split(";")[0]!.slice(REPLAY_CONSENT_COOKIE.length + 1);
-
-  it("round-trips the choice for that user only", () => {
-    expect(readConsent(valueOf(consentCookie("accepted", "u1")), "u1")).toBe("accepted");
-    expect(readConsent(valueOf(consentCookie("declined", "u1")), "u1")).toBe("declined");
-    expect(readConsent(valueOf(consentCookie("accepted", "u1")), "u2")).toBeNull();
-  });
-  it.each([undefined, "", "accepted", "yes.u1", ".u1"])("%s is no choice", (v) => expect(readConsent(v, "u1")).toBeNull());
 });
