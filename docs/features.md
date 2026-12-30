@@ -3752,3 +3752,8 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Checked on 30 Dec**: code hash, verifying key, token and depth are the same as in the 23 Dec pool, where a payout, a claim and a refused second claim ran the same day. All 5 deposits in the old pool have been claimed.
 - **Switching**: set `POOL_CONTRACT_ID` on `web` and `worker` before promoting this code. The variable also works with the previous version, but this version with the old address answers 503, because the deposit scan starts at the new pool's deploy ledger. Claim links issued for the old pool do not work on the new one.
 - **Limits**: 16 payouts in total. The first deposit was on 30 Dec at 06:19 UTC, so the pool has to be replaced before about 6 Jan 06:19 UTC.
+
+## [Fix] Pool deposit scan starts in the right place for any pool — #349
+- **Problem**: `syncPoolLeaves` (`lib/pool/sync.ts`) started at the `deployLedger` in `zk/pool-deploy.json`, even when `POOL_CONTRACT_ID` pointed at another pool. After recording a new pool, a deployment still on the old one missed its earlier deposits and answered 503.
+- **Fix**: that ledger is only used for the recorded pool. Any other pool is scanned from the start of the RPC's history (about 7 days).
+- **Effect**: at the next redeploy, `POOL_CONTRACT_ID` and the code can be switched in either order. This replaces the order given in the entry above.

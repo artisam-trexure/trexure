@@ -60,8 +60,11 @@ export async function syncPoolLeaves(): Promise<bigint[]> {
   // Not getLatestLedger(): it also decodes the ledger header, which fails when the
   // network runs a newer protocol than the SDK knows. Only the number is needed.
   const latest = (await srv.getHealth()).latestLedger;
-  // Clamp to the RPC retention window; the deploy is recent for the demo pool.
-  const startLedger = Math.max(poolDeploy().deployLedger, latest - 120_000);
+  // Clamp to the RPC retention window. The recorded deploy ledger only applies to the
+  // recorded pool: POOL_CONTRACT_ID may point at an older one, with earlier deposits.
+  const deploy = poolDeploy();
+  const deployLedger = poolContractId() === deploy.poolContractId ? deploy.deployLedger : 0;
+  const startLedger = Math.max(deployLedger, latest - 120_000);
   const filters = [
     {
       type: "contract" as const,
