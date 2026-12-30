@@ -68,6 +68,17 @@ paid out (simulated) and reconciled. The receipt's settlement section was compar
 
 Receipt as a PDF: [`week-2-receipt.pdf`](week-2-receipt.pdf). The PHP payout is simulated and its rate is a demo rate.
 
+## D2: payments settled in USDC on the live testnet app
+
+Made on https://app.trexure.xyz with USDC settlement switched on (30 Dec 2026). The target is at least five.
+
+| # | Date (Philippine time) | Sent | Received (minimum) | Settlement | Commitment record | Status |
+|---|---|---|---|---|---|---|
+| 1 | 31 Dec 2026, 01:34 | 18.0550222 XLM | 25.0000000 USDC (24.7500000) | [`3b09436d…8ae6`](https://stellar.expert/explorer/testnet/tx/3b09436da81f69647429d75d02b6df4fc2d61fa26f036f01e361b9dbbaaf8ae6), ledger 6525685 | [`7c831d26…4d74`](https://stellar.expert/explorer/testnet/tx/7c831d26971e197beee33cdde9a84ace716118121f0e1678c9b41dba31544d74), ledger 6525686 | Settled |
+
+The USDC goes to the platform's testnet [settlement account](https://stellar.expert/explorer/testnet/account/GC3WLMJ5U3GWHAMYWSZA3O5SJ7VF4MC2LWPMWWCUBJ7V7FBJALXLPKCR),
+which stands in for the payout provider. The PHP payout is simulated.
+
 ## D4: the client library is on npm
 
 | | |
