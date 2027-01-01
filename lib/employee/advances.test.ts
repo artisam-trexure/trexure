@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { Prisma } from "@/lib/generated/prisma/client";
 
 import { prisma } from "@/lib/db";
@@ -16,6 +16,10 @@ import type { SessionEmployee } from "./session";
 
 const D = Prisma.Decimal;
 const stamp = Date.now();
+
+// Eligibility grows with each day of the month, so on the first days the amounts
+// below are over the limit. Only `Date` is faked: the database needs real timers.
+const MID_MONTH = new Date("2026-06-15T12:00:00.000Z");
 
 let tenantA: string;
 let tenantB: string;
@@ -53,6 +57,7 @@ async function seed(tenantId: string, name: string, salary: string) {
 }
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: MID_MONTH });
   const [a, b] = await Promise.all([
     prisma.tenant.create({ data: { name: `adv-A-${stamp}` } }),
     prisma.tenant.create({ data: { name: `adv-B-${stamp}` } }),
@@ -71,6 +76,7 @@ afterAll(async () => {
   await prisma.advancePolicy.deleteMany({ where: { tenantId: { in: [tenantA, tenantB] } } });
   await prisma.tenant.deleteMany({ where: { id: { in: [tenantA, tenantB] } } });
   await prisma.$disconnect();
+  vi.useRealTimers();
 });
 
 beforeEach(async () => {
