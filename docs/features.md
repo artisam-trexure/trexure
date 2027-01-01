@@ -3779,3 +3779,7 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 ## [Docs] Which IP address PostHog can record
 - **Correction**: `docs/analytics.md` and `user-testing/analytics/README.md` could be read as if PostHog had received users' IP addresses, or no address at all. The raw export of 17 to 31 December has an address on every event. For the 23 live events it is our hosting provider's, because the server sends them; `$ip: null` does not stop PostHog from recording the sender.
 - **No change in the app**: users' IP addresses are not sent, as `/privacy` says.
+
+## [Security] ws updated to 8.23.4
+- **Problem**: four new high advisories for `ws` 8 (denial of service: GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525) made the dependency audit in CI fail.
+- **Fix**: a pnpm override, `ws@8` → `^8.23.4`. It comes in through the wallet connection packages (`viem`, and Trezor and Solana packages). `ws` 7, used by WalletConnect, is already at 7.5.16, the patched release of that line, and stays as it is.

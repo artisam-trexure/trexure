@@ -16,6 +16,7 @@ overrides:
   semver@7: ^7.8.6
   minimatch@11: ^11.0.25
   '@creit.tech/stellar-wallets-kit>@hot-wallet/sdk': '-'
+  ws@8: ^8.23.4
 
 importers:
 
@@ -3750,7 +3751,7 @@ packages:
   isows@1.0.7:
     resolution: {integrity: sha512-I1fSfDCZL5P0v33sVqeTDSpcstAg/N+wF5HS033mogOVIp4B+oHC7oOCsA3axAbBSGTJ8QubbNmnIRN/h8U7hg==}
     peerDependencies:
-      ws: '*'
+      ws: ^8.23.4
 
   iterator.prototype@1.1.5:
     resolution: {integrity: sha512-H0dkQoCa3b2VEeKQBOxFph+JAbcrQdE7KC0UkqwpLmv2EC4P41QXP+rqo9wYodACiG5/WM5s9oDApTU8utwj9g==}
@@ -5211,18 +5212,6 @@ packages:
     peerDependencies:
       bufferutil: ^4.0.1
       utf-8-validate: ^5.0.2
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
     peerDependenciesMeta:
       bufferutil:
         optional: true
@@ -9998,9 +9987,9 @@ snapshots:
 
   isexe@2.0.0: {}
 
-  isows@1.0.7(ws@8.23.1(bufferutil@4.3.0)):
+  isows@1.0.7(ws@8.23.4(bufferutil@4.3.0)):
     dependencies:
-      ws: 8.23.1(bufferutil@4.3.0)
+      ws: 8.23.4(bufferutil@4.3.0)
 
   iterator.prototype@1.1.5:
     dependencies:
@@ -11374,9 +11363,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
-      isows: 1.0.7(ws@8.23.1(bufferutil@4.3.0))
+      isows: 1.0.7(ws@8.23.4(bufferutil@4.3.0))
       ox: 0.16.9(typescript@5.9.3)(zod@4.6.7)
-      ws: 8.23.1(bufferutil@4.3.0)
+      ws: 8.23.4(bufferutil@4.3.0)
     optionalDependencies:
       typescript: 5.9.3
     transitivePeerDependencies:
@@ -11515,10 +11504,6 @@ snapshots:
       strip-ansi: 6.0.1
 
   ws@7.5.16(bufferutil@4.3.0):
-    optionalDependencies:
-      bufferutil: 4.3.0
-
-  ws@8.23.1(bufferutil@4.3.0):
     optionalDependencies:
       bufferutil: 4.3.0
 
