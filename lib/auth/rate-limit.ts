@@ -22,6 +22,29 @@ export async function rateLimit(
   return { allowed: true, retryAfterSec: 0 };
 }
 
+/** Give back one attempt counted by `rateLimit`, for an outcome that should not use one up. */
+export async function refundRateLimit(key: string): Promise<void> {
+  const redisKey = `ratelimit:${key}`;
+  // If the window expired in the meantime, DECR creates a key at -1, which
+  // would allow one extra attempt in the next window. Remove it.
+  if ((await redis.decr(redisKey)) < 0) await redis.del(redisKey);
+}
+
+/** Seconds until `rateLimit` allows this key again, or 0 if it would now. Does not count an attempt. */
+export async function rateLimitWait(key: string, opts: { limit: number; windowSec: number }): Promise<number> {
+  const redisKey = `ratelimit:${key}`;
+  if (Number(await redis.get(redisKey)) < opts.limit) return 0;
+  const ttl = await redis.ttl(redisKey);
+  return ttl > 0 ? ttl : opts.windowSec;
+}
+
+/** A wait in words, rounded up so that nobody is told to come back too early. */
+export function waitText(seconds: number): string {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  if (minutes === 60) return "1 hour";
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+}
+
 /**
  * Enforce a rate limit for an expensive authenticated endpoint (#143). Returns a
  * 429 `problem+json` Response (with `Retry-After`) when over the limit, or null

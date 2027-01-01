@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { signupSchema } from "@/lib/validation/auth";
-import { completeSignup, SIGNUP_RATE_LIMIT, signupRateLimitKey } from "@/lib/auth/signup";
-import { rateLimit } from "@/lib/auth/rate-limit";
+import { checkSignupLimit, completeSignup } from "@/lib/auth/signup";
+import { waitText } from "@/lib/auth/rate-limit";
 import { assertSameSiteForSessionMint } from "@/lib/auth/csrf";
 import { problem, AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
@@ -33,9 +33,9 @@ export async function POST(req: Request): Promise<Response> {
     return problem(422, "Invalid signup", parsed.error.issues.map((i) => i.message).join("; "));
   }
 
-  const ipLimit = await rateLimit(signupRateLimitKey(ip), SIGNUP_RATE_LIMIT);
+  const ipLimit = await checkSignupLimit(ip);
   if (!ipLimit.allowed) {
-    const res = problem(429, "Too Many Requests", "Too many signup attempts. Try again later.");
+    const res = problem(429, "Too Many Requests", `Too many signup attempts. Try again in ${waitText(ipLimit.retryAfterSec)}.`);
     res.headers.set("Retry-After", String(ipLimit.retryAfterSec));
     return res;
   }

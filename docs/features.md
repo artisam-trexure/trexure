@@ -3763,3 +3763,9 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Documentation page** (`homepage/docs.html`): client library, how a USDC payment settles, the receipt's `settlement` block, sender authorization and repeated intents. It no longer says that the source is private and that the SDK is not on npm.
 - **README and `docs/`**: brought in line with the current contract, settlement, roles, environment variables and pool limits. `docs/payment-rails.md` said that the ledger reveals only a commitment; the amount and asset are public too.
 - **`user-testing/`**: the guides, the Week 1 answers without personal details, and what changed because of them. Names, recordings and screenshots stay out, because this repository is mirrored publicly.
+
+## [Fix] Sign-up says how long to wait, and a taken username does not count
+- **Problem**: after 5 attempts in an hour from one IP address, sign-up said only "Try again later". Each "username is already taken" answer used up one of the 5, so picking a common username could lock a new person out. A Week 2 tester was locked out.
+- **Message**: the form and `POST /api/auth/signup` give the remaining wait, for example "Try again in 42 minutes".
+- **Limits** (`checkSignupLimit`, `lib/auth/signup.ts`): still 5 per hour per IP address, but a taken username gives its attempt back. A second limit of 20 attempts per hour counts everything, so the form cannot be used to look up usernames without end. When both limits block, the message gives the longer wait.
+- **Taken usernames** are looked up first, before the password hash and the sample on-chain payment.

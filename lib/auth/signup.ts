@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/auth/password";
 import { createSession } from "@/lib/auth/session";
-import { rateLimit } from "@/lib/auth/rate-limit";
+import { rateLimit, rateLimitWait, refundRateLimit } from "@/lib/auth/rate-limit";
 import { aesEncrypt } from "@/lib/crypto/aes";
 import { quoteTargetAmount } from "@/lib/fx";
 import { deriveCommitment, hexCommitment } from "@/lib/zk/commit";
@@ -22,11 +22,37 @@ const asBytes = (b: Buffer): Uint8Array<ArrayBuffer> => b as unknown as Uint8Arr
 /**
  * Per-IP signup throttle policy. Provisioning is expensive, so it's throttled
  * harder than login and per-IP only (per-username would leak which usernames
- * exist before the create runs). Shared by both signup entry points so the
- * key and policy can't drift — they write the same Redis key.
+ * exist before the create runs).
+ *
+ * A taken username gives its attempt back (see `completeSignup`), so a second,
+ * looser limit counts every attempt: without it, the form could be used to
+ * look up usernames without end.
  */
-export const SIGNUP_RATE_LIMIT = { limit: 5, windowSec: 3600 } as const;
-export const signupRateLimitKey = (ip: string): string => `signup:ip:${ip}`;
+const SIGNUP_RATE_LIMIT = { limit: 5, windowSec: 3600 } as const;
+const SIGNUP_TRIES_LIMIT = { limit: 20, windowSec: 3600 } as const;
+const signupKey = (ip: string): string => `signup:ip:${ip}`;
+const signupTriesKey = (ip: string): string => `signup:tries:ip:${ip}`;
+
+/**
+ * Count one signup attempt. Both entry points call this before `completeSignup`.
+ * The two windows can end at different times, so a blocked caller gets the
+ * longer wait. An attempt stopped by the tries limit does not count as a signup.
+ */
+export async function checkSignupLimit(ip: string): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  const tries = await rateLimit(signupTriesKey(ip), SIGNUP_TRIES_LIMIT);
+  if (tries.allowed) {
+    const signups = await rateLimit(signupKey(ip), SIGNUP_RATE_LIMIT);
+    if (signups.allowed) return signups;
+  }
+  const waits = await Promise.all([
+    rateLimitWait(signupTriesKey(ip), SIGNUP_TRIES_LIMIT),
+    rateLimitWait(signupKey(ip), SIGNUP_RATE_LIMIT),
+  ]);
+  return { allowed: false, retryAfterSec: Math.max(1, ...waits) };
+}
+
+const usernameTaken = (): AppError =>
+  new AppError(409, "Username unavailable", "That username is already taken.");
 
 export type ProvisionedTenant = {
   tenantId: string;
@@ -45,6 +71,13 @@ export type ProvisionedTenant = {
  * so the new tenant's data is isolated by construction.
  */
 export async function provisionTenant(input: SignupInput): Promise<ProvisionedTenant> {
+  // Look first: the password hash and the sample on-chain leg (a real testnet
+  // transaction with SEED_ONCHAIN=true) are wasted on a taken username. The
+  // unique constraint below still decides between two signups at the same moment.
+  if (await prisma.user.findUnique({ where: { username: input.username }, select: { id: true } })) {
+    throw usernameTaken();
+  }
+
   const passwordHash = await hashPassword(input.password);
 
   // Tenant view key: random 32-byte secret, encrypted under the master key at
@@ -140,7 +173,7 @@ export async function provisionTenant(input: SignupInput): Promise<ProvisionedTe
     });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      throw new AppError(409, "Username unavailable", "That username is already taken.");
+      throw usernameTaken();
     }
     throw err;
   }
@@ -158,7 +191,11 @@ export async function completeSignup(
   ip: string,
   userAgent?: string,
 ): Promise<ProvisionedTenant> {
-  const provisioned = await provisionTenant(input);
+  const provisioned = await provisionTenant(input).catch(async (err: unknown) => {
+    // Picking a taken username is not a signup: don't use up one of the five.
+    if (err instanceof AppError && err.status === 409) await refundRateLimit(signupKey(ip));
+    throw err;
+  });
   // Session creation and the audit write are independent — run them together.
   await Promise.all([
     createSession(provisioned.userId, ip, userAgent),
