@@ -37,7 +37,8 @@ are not linked to an account, so they cannot be looked up by person; they expire
 ## What is never sent
 
 Emails, names, wallet or Stellar addresses, amounts, currencies, claim notes, tokens, view keys,
-IP addresses (`$ip` is nulled and GeoIP disabled). Properties go through an allowlist
+users' IP addresses. Our server sends the events with `$ip` set to null and GeoIP disabled;
+PostHog can still record the address of the server itself. Properties go through an allowlist
 (only `rail` today) and each value must be a short lowercase identifier, so an
 amount, address or email cannot pass even if a caller passes one by mistake.
 

@@ -70,11 +70,15 @@ Receipt as a PDF: [`week-2-receipt.pdf`](week-2-receipt.pdf). The PHP payout is 
 
 ## D2: payments settled in USDC on the live testnet app
 
-Made on https://app.trexure.xyz with USDC settlement switched on (30 Dec 2026). The target is at least five.
+Made on https://app.trexure.xyz with USDC settlement switched on (30 Dec 2026). The target of at least five was reached on 1 Jan 2027.
 
 | # | Date (Philippine time) | Sent | Received (minimum) | Settlement | Commitment record | Status |
 |---|---|---|---|---|---|---|
 | 1 | 31 Dec 2026, 01:34 | 18.0550222 XLM | 25.0000000 USDC (24.7500000) | [`3b09436d…8ae6`](https://stellar.expert/explorer/testnet/tx/3b09436da81f69647429d75d02b6df4fc2d61fa26f036f01e361b9dbbaaf8ae6), ledger 6525685 | [`7c831d26…4d74`](https://stellar.expert/explorer/testnet/tx/7c831d26971e197beee33cdde9a84ace716118121f0e1678c9b41dba31544d74), ledger 6525686 | Settled |
+| 2 | 1 Jan 2027, 18:27 | 19.5934397 XLM | 25.0000000 USDC (24.7500000) | [`7ff62082…4e8a`](https://stellar.expert/explorer/testnet/tx/7ff62082df4d54dbfc20560c46b63fb2c31dc8daf0dcac7ceecd655e86cb4e8a), ledger 6555115 | [`49d1ac75…121a`](https://stellar.expert/explorer/testnet/tx/49d1ac754a7c11a27a17281f2dd80528ffcf53ad5a4a0e6c9ac488ce97ab121a), ledger 6555116 | Settled |
+| 3 | 1 Jan 2027, 18:29 | 19.5941482 XLM | 25.0000001 USDC (24.7500000) | [`126087b1…abb9`](https://stellar.expert/explorer/testnet/tx/126087b14c9494a2ac35c618855a3a124990a18be1d431567aecbc45e907abb9), ledger 6555143 | [`82010a2a…d5a4`](https://stellar.expert/explorer/testnet/tx/82010a2a5742e8e809c3818f9385e09fa97e7e11640df439d9e60136fc71d5a4), ledger 6555144 | Settled |
+| 4 | 1 Jan 2027, 18:30 | 19.5942955 XLM | 25.0000000 USDC (24.7500000) | [`ab18b4be…4d77`](https://stellar.expert/explorer/testnet/tx/ab18b4bed33f9042b04239f481f03e839b7b9b8a7de3c81d01516aba658f4d77), ledger 6555156 | [`c45d42f5…bbbd`](https://stellar.expert/explorer/testnet/tx/c45d42f59fc693e422fe73826f68135cf82b63da1ee54e6628c94a73d30abbbd), ledger 6555157 | Settled |
+| 5 | 1 Jan 2027, 18:46 | 19.5969691 XLM | 25.0000000 USDC (24.7500000) | [`87488d4f…8fd6`](https://stellar.expert/explorer/testnet/tx/87488d4f60321326a0db2d972b19ee52712988238ba5e36746b8afe68f928fd6), ledger 6555344 | [`d08c1107…b2bf`](https://stellar.expert/explorer/testnet/tx/d08c11078ea247229306e7cb255299612206cf80db35cf52b42199941846b2bf), ledger 6555345 | Settled |
 
 The USDC goes to the platform's testnet [settlement account](https://stellar.expert/explorer/testnet/account/GC3WLMJ5U3GWHAMYWSZA3O5SJ7VF4MC2LWPMWWCUBJ7V7FBJALXLPKCR),
 which stands in for the payout provider. The PHP payout is simulated.

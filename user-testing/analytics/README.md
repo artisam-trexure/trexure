@@ -24,7 +24,8 @@ sent to PostHog in these two weeks, exported on 31 December. The first one is fr
 
 - **Left out:** 34 events from 21 December, when analytics was being built. They come from development and automated tests, not from
   testers. Tests no longer send events.
-- **Removed from the file:** internal IDs and IP addresses.
+- **Removed from the file:** internal IDs, and the IP address PostHog recorded with each event. For these 23 events it was always an
+  address of our hosting provider, because the app's server sends the events. No user's IP address was in the export.
 - **From 30 December, only people who accept analytics are counted**, and sign-ups and claims are no longer recorded. Later numbers
   cannot be compared directly with these.
 - The numbers are small. They show which steps were used, not how many people use Trexure.

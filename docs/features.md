@@ -3775,3 +3775,7 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Fix** (`onboardEmployee`, `lib/hr/employees.ts`): without its own date, the first package starts on the employee's start date. Later package changes still start on the day they are made.
 - **Screens**: the Payroll list says "No one eligible" instead of 0, and an empty run explains which date to check.
 - **Not covered**: employees added before this change keep their package date. Payroll does not prorate, so someone who started in the middle of a period is paid the full month, as before.
+
+## [Docs] Which IP address PostHog can record
+- **Correction**: `docs/analytics.md` and `user-testing/analytics/README.md` could be read as if PostHog had received users' IP addresses, or no address at all. The raw export of 17 to 31 December has an address on every event. For the 23 live events it is our hosting provider's, because the server sends them; `$ip: null` does not stop PostHog from recording the sender.
+- **No change in the app**: users' IP addresses are not sent, as `/privacy` says.
