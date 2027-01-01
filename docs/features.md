@@ -3769,3 +3769,9 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Message**: the form and `POST /api/auth/signup` give the remaining wait, for example "Try again in 42 minutes".
 - **Limits** (`checkSignupLimit`, `lib/auth/signup.ts`): still 5 per hour per IP address, but a taken username gives its attempt back. A second limit of 20 attempts per hour counts everything, so the form cannot be used to look up usernames without end. When both limits block, the message gives the longer wait.
 - **Taken usernames** are looked up first, before the password hash and the sample on-chain payment.
+
+## [Fix] Payroll includes employees added after the period they started in — #353
+- **Problem**: the onboarding form saved the start date, but the first compensation package started on the day the employee was added. A payroll run only includes packages in force by the end of its period, so a December run left out employees added in January and showed 0 employees and ₱0.00. A Week 2 tester found it.
+- **Fix** (`onboardEmployee`, `lib/hr/employees.ts`): without its own date, the first package starts on the employee's start date. Later package changes still start on the day they are made.
+- **Screens**: the Payroll list says "No one eligible" instead of 0, and an empty run explains which date to check.
+- **Not covered**: employees added before this change keep their package date. Payroll does not prorate, so someone who started in the middle of a period is paid the full month, as before.

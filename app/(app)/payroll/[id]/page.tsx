@@ -170,7 +170,7 @@ export default async function PayrollRunPage({
               {run.lines.length === 0 && (
                 <tr>
                   <td className={`${td} text-on-surface-variant`} colSpan={6}>
-                    No employees were eligible for this period — an employee needs a compensation package in force.
+                    No one is in this run. It only includes active employees whose compensation package started on or before {day(run.periodEnd)}. Check the Effective date on their page under People, or start a run for a later period.
                   </td>
                 </tr>
               )}

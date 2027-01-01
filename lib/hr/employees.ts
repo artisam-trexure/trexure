@@ -210,7 +210,9 @@ export async function onboardEmployee(
         packages: {
           create: {
             tenantId,
-            effectiveFrom: input.package.effectiveFrom ?? now,
+            // Payroll only pays packages in force by the end of its period, so
+            // someone added after they started must not look unpaid until today.
+            effectiveFrom: input.package.effectiveFrom ?? input.startDate ?? now,
             createdByUserId: userId,
             items: { create: itemCreateData(tenantId, input.package.items) },
           },
