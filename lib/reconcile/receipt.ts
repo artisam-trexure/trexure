@@ -1,14 +1,18 @@
 import "server-only";
 import { prisma } from "../db";
-import { Prisma } from "../generated/prisma/client";
+import { Prisma, type PaymentSettlement } from "../generated/prisma/client";
+import { impliedRate } from "../settlement/path-payment";
+import { slippageOf } from "../settlement/slippage";
+import type { SettlementReceipt } from "../ui/types";
 
 const D = Prisma.Decimal;
 
 // Recompute-side constants (never client-supplied):
 // Soroban inclusion fee for the private-payment invocation (Protocol 26 testnet).
 const NETWORK_FEE_XLM = "0.00041";
-// Flat anchor fee fallback when AnchorConfig.config.anchorFeeFlat is absent.
-const DEFAULT_ANCHOR_FEE_FLAT = "50.00";
+// Shown unless the workspace has set AnchorConfig.config.anchorFeeFlat: the demo
+// payout takes no fee, so no figure may suggest one (#324). Reports read it as 0.
+const NO_ANCHOR_FEE = "Not charged (demo)";
 
 /**
  * Treasury Float Yield (#161 P4) — the yield block. Present only when the payment
@@ -46,6 +50,7 @@ export type Receipt = {
   onchain: { txHash: string; ledger: number; proofHash: string; asset: string };
   fiat: { provider: string; reference: string; bankRef: string };
   privacy: { shielded: boolean; viewKeyDisclosed: boolean };
+  settlement?: SettlementReceipt;
   yield?: YieldReceipt;
 };
 
@@ -90,10 +95,34 @@ export function buildYieldBlock(pos: YieldPositionRow): YieldReceipt {
   };
 }
 
+/** "native" → "XLM", "USDC:G…" → "USDC". */
+const assetCode = (asset: string): string => (asset === "native" ? "XLM" : asset.split(":")[0]!);
+
+/** The receipt's settlement block (#324), or undefined unless the transfer is confirmed. */
+export function buildSettlementBlock(s: PaymentSettlement | null | undefined): SettlementReceipt | undefined {
+  if (s?.status !== "CONFIRMED" || !s.amountReceived || !s.txHash || !s.ledger) return undefined;
+  const amountSent = s.amountSent.toFixed(7);
+  const amountExpected = s.amountExpected.toFixed(7);
+  const amountReceived = s.amountReceived.toFixed(7);
+  return {
+    txHash: s.txHash,
+    ledger: s.ledger,
+    explorerUrl: `https://stellar.expert/explorer/testnet/tx/${s.txHash}`,
+    sendAsset: assetCode(s.sendAsset),
+    receiveAsset: assetCode(s.receiveAsset),
+    amountSent,
+    amountExpected,
+    minReceived: s.minReceived.toFixed(7),
+    amountReceived,
+    rate: impliedRate(amountSent, amountReceived),
+    slippage: slippageOf(amountExpected, amountReceived),
+  };
+}
+
 export async function buildReceipt(paymentId: string): Promise<Receipt> {
   const payment = await prisma.payment.findUnique({
     where: { id: paymentId },
-    include: { legs: true, receipt: true, yieldPosition: true },
+    include: { legs: true, receipt: true, yieldPosition: true, settlement: true },
   });
   if (!payment) throw new Error(`buildReceipt: payment ${paymentId} not found`);
 
@@ -111,8 +140,10 @@ export async function buildReceipt(paymentId: string): Promise<Receipt> {
 
   const anchorCfg = await prisma.anchorConfig.findFirst({ where: { tenantId: payment.tenantId } });
   const cfg = (anchorCfg?.config ?? null) as { anchorFeeFlat?: string } | null;
-  const anchorFeeFlat =
-    cfg && typeof cfg.anchorFeeFlat === "string" ? cfg.anchorFeeFlat : DEFAULT_ANCHOR_FEE_FLAT;
+  const anchorFee =
+    typeof cfg?.anchorFeeFlat === "string"
+      ? `${payment.corridorTo} ${new D(cfg.anchorFeeFlat).toFixed(2)}`
+      : NO_ANCHOR_FEE;
 
   const json: Receipt = {
     id: `rcpt_${payment.id}`,
@@ -121,13 +152,15 @@ export async function buildReceipt(paymentId: string): Promise<Receipt> {
     created: new Date().toISOString(),
     corridor: { from: payment.corridorFrom, to: payment.corridorTo },
     amounts: {
-      source: { currency: payment.corridorFrom, value: source.toFixed(2) },
+      // The payment's asset; the corridor keeps its own currency name (#324). It moved
+      // on Stellar only if there is a settlement block.
+      source: { currency: payment.sourceAsset, value: source.toFixed(2) },
       destination: { currency: payment.corridorTo, value: destination.toFixed(2) },
     },
     fx: { rate: rate.toFixed(2), asOf: (fiat.receivedAt ?? new Date()).toISOString() },
     fees: {
       network: `${NETWORK_FEE_XLM} XLM`,
-      anchor: `${payment.corridorTo} ${new D(anchorFeeFlat).toFixed(2)}`,
+      anchor: anchorFee,
       platform: "0.00",
     },
     slippage: slippage.toFixed(4),
@@ -144,6 +177,9 @@ export async function buildReceipt(paymentId: string): Promise<Receipt> {
     },
     privacy: { shielded: payment.shielded, viewKeyDisclosed: false },
   };
+
+  const settlement = buildSettlementBlock(payment.settlement);
+  if (settlement) json.settlement = settlement;
 
   // Treasury Float Yield (#161 P4): surface the yield hops when the payment's
   // idle balance was swept — never hide the two swap legs from the receipt.

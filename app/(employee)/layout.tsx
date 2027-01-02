@@ -1,6 +1,7 @@
 import type { JSX, ReactNode } from "react";
 
 import { Logo } from "@/components/ui/Logo";
+import { PrivacyLink } from "@/components/ui/PrivacyLink";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,9 @@ export default function EmployeeLayout({ children }: { children: ReactNode }): J
       <main className="flex-1">
         <div className="mx-auto w-full max-w-3xl px-4 py-8">{children}</div>
       </main>
+      <footer className="mx-auto w-full max-w-3xl px-4 py-6">
+        <PrivacyLink />
+      </footer>
     </div>
   );
 }

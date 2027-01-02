@@ -30,7 +30,7 @@ export async function POST(
     await db.receipt.update({ where: { id: payment.receipt.id }, data: { pdfKey: key } });
 
     const url = await getSignedDownloadUrl(key, 600);
-    track("receipt_downloaded", { tenantId: user.tenantId, userId: user.id });
+    track("receipt_downloaded", req, { tenantId: user.tenantId, userId: user.id });
     return NextResponse.json({ url }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

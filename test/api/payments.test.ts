@@ -18,6 +18,7 @@ vi.mock("../../lib/payments/service", () => ({ createPayment, listPayments, getP
 const IDEM_PENDING = "__pending__";
 vi.mock("../../lib/idempotency", () => ({
   IDEM_PENDING,
+  DEFAULT_TTL_SEC: 86_400,
   // Model the real SET NX reservation: first caller wins, later callers see the
   // stored value (pending sentinel or finalized id).
   reserveIdempotent: vi.fn(async (s: string, k: string) => {
@@ -34,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   idemStore.clear();
   envMock.ENABLE_NEW_PAYMENTS = true;
-  getSessionUser.mockResolvedValue({ id: "u1", username: "a", role: "VIEWER", tenantId: "t1" });
+  getSessionUser.mockResolvedValue({ id: "u1", username: "a", role: "ADMIN", tenantId: "t1" });
   enforceRateLimit.mockResolvedValue(null); // allowed (session path doesn't call it, but keep it safe)
 });
 

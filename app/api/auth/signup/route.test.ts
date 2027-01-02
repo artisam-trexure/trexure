@@ -2,15 +2,13 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   completeSignup: vi.fn(),
-  rateLimit: vi.fn(),
+  checkSignupLimit: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/signup", () => ({
   completeSignup: h.completeSignup,
-  SIGNUP_RATE_LIMIT: { limit: 5, windowSec: 3600 },
-  signupRateLimitKey: (ip: string) => `signup:ip:${ip}`,
+  checkSignupLimit: h.checkSignupLimit,
 }));
-vi.mock("@/lib/auth/rate-limit", () => ({ rateLimit: h.rateLimit }));
 vi.mock("@/lib/log", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 import { POST } from "@/app/api/auth/signup/route";
@@ -26,7 +24,7 @@ const req = (b: unknown = body, extraHeaders: Record<string, string> = {}) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  h.rateLimit.mockResolvedValue({ allowed: true, retryAfterSec: 0 });
+  h.checkSignupLimit.mockResolvedValue({ allowed: true, retryAfterSec: 0 });
   h.completeSignup.mockResolvedValue({ tenantId: "t_new", userId: "u_new", samplePaymentId: "p1" });
 });
 

@@ -73,6 +73,7 @@ const PRIMARY: NavItem[] = [
     href: "/payments/new",
     label: "New Payment",
     icon: "add_circle",
+    roles: FINANCE_ROLES,
     badge: (v) => (v.newPaymentsEnabled ? null : "soon"),
   },
   { href: "/reports", label: "Reports", icon: "summarize", roles: FINANCE_ROLES },
@@ -85,7 +86,7 @@ const PRIMARY: NavItem[] = [
 
 /** The crypto-native rails. Same capability, no longer the headline. */
 const ADVANCED: NavItem[] = [
-  { href: "/pool", label: "Private Transfer", icon: "shield_lock", when: (v) => v.poolRailEnabled },
+  { href: "/pool", label: "Private Transfer", icon: "shield_lock", roles: FINANCE_ROLES, when: (v) => v.poolRailEnabled },
   { href: "/pool/batches", label: "Batch payments", icon: "groups", when: (v) => v.poolRailEnabled },
   {
     href: "/yield",
@@ -265,6 +266,9 @@ export function Sidebar({
         <div className="min-w-0">
           <p className="text-body-sm font-medium text-on-surface truncate">{username}</p>
           <p className="text-label-mono uppercase tracking-widest font-bold text-on-surface-variant/60">{ROLE_LABELS[role]}</p>
+          <Link href="/privacy" onClick={onNavigate} className="text-body-sm text-primary underline underline-offset-2 hover:no-underline">
+            Privacy
+          </Link>
         </div>
         {onLogout && (
           <form action={onLogout}>

@@ -15,6 +15,10 @@ vi.mock("@/lib/auth/csrf", () => ({ assertCsrf }));
 const trigger = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/anchor/mock", () => ({ triggerMockPayout: trigger }));
 
+const findFirst = vi.hoisted(() => vi.fn());
+const forTenant = vi.hoisted(() => vi.fn(() => ({ payment: { findFirst } })));
+vi.mock("@/lib/db", () => ({ forTenant }));
+
 import { POST } from "@/app/api/mock-anchor/payout/route";
 import { AppError } from "@/lib/http/problem";
 
@@ -31,6 +35,7 @@ const validBody = { intentId: "intent_123", amount: "141750.00", currency: "PHP"
 beforeEach(() => {
   vi.clearAllMocks();
   mockEnv.ENABLE_MOCK_ANCHOR = true;
+  findFirst.mockResolvedValue({ id: "pay_1" });
   trigger.mockResolvedValue({ providerRef: "mock_payout_1", bankRef: "PH-BANK-1", status: "completed" });
 });
 
@@ -47,6 +52,15 @@ describe("POST /api/mock-anchor/payout", () => {
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ providerRef: "mock_payout_1", bankRef: "PH-BANK-1", status: "completed" });
     expect(trigger).toHaveBeenCalledWith(expect.objectContaining({ intentId: "intent_123" }));
+  });
+
+  it("refuses a payment of another workspace: its intent id is public on-chain (#336)", async () => {
+    findFirst.mockResolvedValue(null);
+    const res = await POST(reqFor(validBody));
+    expect(res.status).toBe(404);
+    expect(forTenant).toHaveBeenCalledWith("t1");
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { intentId: "intent_123" } }));
+    expect(trigger).not.toHaveBeenCalled();
   });
 
   it("returns 400 on an invalid body", async () => {

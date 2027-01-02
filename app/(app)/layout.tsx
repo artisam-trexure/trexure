@@ -3,7 +3,9 @@ import type { JSX, ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
+import { AnalyticsConsent } from "@/components/analytics/AnalyticsConsent";
 import { AppShell } from "@/components/shell/AppShell";
+import { analyticsConsent, analyticsOffered, replayToken } from "@/lib/analytics/server";
 import { logoutAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +25,9 @@ export default async function AppLayout({ children }: { children: ReactNode }): 
       onLogout={logoutAction}
     >
       {children}
+      {analyticsOffered() && (
+        <AnalyticsConsent token={replayToken()} userId={user.id} initialConsent={await analyticsConsent(user)} />
+      )}
     </AppShell>
   );
 }

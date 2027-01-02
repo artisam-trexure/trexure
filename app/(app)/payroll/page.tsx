@@ -82,7 +82,9 @@ export default async function PayrollRunsPage(): Promise<JSX.Element> {
                         {status.label}
                       </span>
                     </td>
-                    <td className={`${td} text-right font-mono text-on-surface-variant`}>{run.lines.length}</td>
+                    <td className={`${td} text-right text-on-surface-variant`}>
+                      {run.lines.length > 0 ? <span className="font-mono">{run.lines.length}</span> : "No one eligible"}
+                    </td>
                     <td className={`${td} text-right font-mono`}>{peso(run.totals.netPhp)}</td>
                   </tr>
                 );

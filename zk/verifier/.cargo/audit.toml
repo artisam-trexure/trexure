@@ -1,0 +1,5 @@
+[advisories]
+# crypto-bigint 0.5.5, timing of secret-dependent operations. Only the test host
+# (soroban-env-host) uses it, never the contract, and no fixed version fits this SDK.
+# Remove once a soroban-sdk update drops it.
+ignore = ["RUSTSEC-2026-0387"]

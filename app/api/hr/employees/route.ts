@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 /** List the tenant's employees. */
 export async function GET() {
   try {
-    const session = await requireSession();
+    const session = requireRole(await requireSession(), HR_ROLES);
     const employees = await listEmployees(session.tenantId);
     return NextResponse.json({ employees }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
     }
 
     const employee = await onboardEmployee(session.tenantId, session.id, parsed.data);
-    track("employee_added", { tenantId: session.tenantId, userId: session.id });
+    track("employee_added", req, { tenantId: session.tenantId, userId: session.id });
     return NextResponse.json({ employee }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof AppError) return problem(err.status, err.title, err.detail);

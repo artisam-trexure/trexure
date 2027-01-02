@@ -32,7 +32,7 @@ function fd(entries: Record<string, string>) {
 
 describe("settings server actions", () => {
   beforeEach(() => {
-    requireSession.mockReset().mockResolvedValue({ id: "u_1", tenantId: "t_A", role: "VIEWER" });
+    requireSession.mockReset().mockResolvedValue({ id: "u_1", tenantId: "t_A", role: "ADMIN" });
     storeViewKey.mockClear(); aesEncrypt.mockClear(); upsert.mockClear(); update.mockClear(); forTenant.mockClear(); recordAudit.mockClear();
   });
 

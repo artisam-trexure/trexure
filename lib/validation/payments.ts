@@ -3,8 +3,12 @@ import { z } from "zod";
 /** A positive decimal string (kept as a string to preserve precision for Prisma Decimal). */
 const decimalString = z
   .string()
-  .regex(/^\d+(\.\d+)?$/, "amount must be a non-negative decimal string")
+  .regex(/^\d+(\.\d+)?$/, { error: "amount must be a non-negative decimal string", abort: true })
+  .regex(/^\d+(\.\d{1,7})?$/, "amount can have at most 7 decimal places")
   .refine((s) => Number(s) > 0, "amount must be greater than zero");
+
+/** Assets a payment can be made in. */
+export const SOURCE_ASSETS = ["USDC", "XLM"] as const;
 
 export const PAYMENT_STATUSES = [
   "DRAFT",
@@ -19,7 +23,7 @@ export const createPaymentSchema = z
   .object({
     recipientRef: z.string().min(1).max(200),
     amount: decimalString,
-    sourceAsset: z.string().min(1).max(32),
+    sourceAsset: z.enum(SOURCE_ASSETS, "sourceAsset must be USDC or XLM"),
     targetCurrency: z.string().min(2).max(8),
     anchorId: z.string().min(1).max(64),
     memo: z.string().max(64).optional(),

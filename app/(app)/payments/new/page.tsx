@@ -1,7 +1,10 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type { JSX } from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { forTenant } from "@/lib/db";
 import { env } from "@/lib/env";
 import { Icon } from "@/components/ui/Icon";
@@ -11,6 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NewPaymentPage(): Promise<JSX.Element> {
   const user = await requireSession();
+  if (!hasRole(user, FINANCE_ROLES)) notFound();
   if (!env.ENABLE_NEW_PAYMENTS) {
     return (
       <div className="flex flex-col gap-stack-lg">
@@ -55,7 +59,7 @@ export default async function NewPaymentPage(): Promise<JSX.Element> {
         </p>
       </div>
       <div className="bg-surface border border-outline-variant rounded-xl p-8 shadow-xl shadow-black/5">
-        <NewPaymentForm anchors={anchors} />
+        <NewPaymentForm anchors={anchors} idempotencyKey={randomUUID()} />
       </div>
     </div>
   );

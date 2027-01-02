@@ -17,6 +17,9 @@ const PUBLIC_EXACT = new Set([
   "/api/health",
   // The brand mark and favicon, shown on every logged-out and claim/portal page.
   "/logo.png",
+  // What is measured, in plain words (#327). Holds no account data, and people must
+  // be able to read it before they sign up.
+  "/privacy",
 ]);
 
 function isPublic(pathname: string): boolean {
@@ -27,6 +30,20 @@ function isPublic(pathname: string): boolean {
   // so the tenant session gate must not block them.
   if (pathname.startsWith("/verify/") || pathname.startsWith("/api/verify/")) return true;
   return false;
+}
+
+// The public API: the only routes whose handlers accept a tenant API key instead
+// of a session. A Bearer header gets a request as far as the handler, which looks
+// the key up and answers 401 itself; nothing here trusts the header. Add a route
+// only when its handler calls `resolveApiKey` or `requireApiKey`.
+const API_KEY_ROUTES = [/^\/api\/payments$/, /^\/api\/payments\/[^/]+\/receipt$/];
+
+function isApiKeyRequest(req: NextRequest): boolean {
+  const { pathname } = req.nextUrl;
+  return (
+    (req.headers.get("authorization") ?? "").startsWith("Bearer ") &&
+    API_KEY_ROUTES.some((route) => route.test(pathname))
+  );
 }
 
 // Receiver (freelancer) area (P3, #85) — gated by the RECEIVER session, NOT the
@@ -154,7 +171,7 @@ export function middleware(req: NextRequest): NextResponse {
     return res;
   }
 
-  if (!isPublic(pathname) && !hasSession) {
+  if (!isPublic(pathname) && !hasSession && !isApiKeyRequest(req)) {
     // Presence gate only — full identity/role validation happens in route handlers
     // / RSC via requireSession / requireRole (AGENT §5: no DB in edge middleware).
     if (pathname.startsWith("/api/")) {

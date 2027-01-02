@@ -1,6 +1,7 @@
 import "server-only";
 import { forTenant } from "@/lib/db";
 import { quoteTargetAmount } from "@/lib/fx";
+import { isSampleIntent } from "@/lib/demo/replay";
 import { AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
 
@@ -19,7 +20,8 @@ export async function resetSamplePayment(
     where: { id: paymentId },
     include: { legs: true },
   });
-  if (!payment) throw new AppError(404, "Payment not found");
+  // Only the sample: resetting deletes the receipt, which a real payment must keep (#336).
+  if (!payment || !isSampleIntent(payment.intentId)) throw new AppError(404, "Payment not found");
 
   // Re-quote the destination amount from the stored corridor so the receipt keeps
   // real FX economics on every replay. Leaving it null makes the UI fall back to the

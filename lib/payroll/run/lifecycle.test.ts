@@ -179,6 +179,44 @@ describe("preview", () => {
     await prisma.employee.delete({ where: { id: noPackage.id } });
   });
 
+  it("includes employees added after the period, when they started before it ended", async () => {
+    // The Week 2 testing guide: added on 1 January, started a year earlier.
+    const { onboardEmployee } = await import("@/lib/hr/employees");
+    const item = { type: "BASE_SALARY", label: "Base salary", currency: "PHP", cadence: "MONTHLY", convertible: false } as const;
+    const ids: string[] = [];
+    for (const [name, amount] of [["Maria Test", "30000"], ["Jose Test", "8000"]] as const) {
+      const added = await onboardEmployee(
+        tenantId,
+        maker,
+        {
+          name,
+          email: `${name.split(" ")[0]!.toLowerCase()}-${stamp}@example.test`,
+          startDate: new Date("2026-01-05T00:00:00.000Z"),
+          status: "ACTIVE",
+          package: { items: [{ ...item, amount }] },
+        },
+        new Date("2027-01-01T08:00:00.000Z"),
+      );
+      ids.push(added.id);
+    }
+
+    const netFor = async (start: string, end: string) => {
+      const run = await previewRun(tenantId, maker, {
+        periodStart: new Date(start),
+        periodEnd: new Date(end),
+        payDate: new Date("2027-02-05"),
+      });
+      return ids.map((id) => {
+        const line = run.lines.find((l) => l.employeeId === id);
+        return line ? new D(line.netPhp).toFixed(2) : null;
+      });
+    };
+    expect(await netFor("2026-12-01", "2026-12-31")).toEqual(["26542.50", "7190.00"]);
+    expect(await netFor("2027-01-01", "2027-01-31")).toEqual(["26542.50", "7190.00"]);
+
+    await prisma.employee.deleteMany({ where: { id: { in: ids } } });
+  });
+
   it("rejects a period that ends before it starts", async () => {
     await expect(
       previewRun(tenantId, maker, { ...PERIOD, periodEnd: new Date("2026-04-01T00:00:00.000Z") }),

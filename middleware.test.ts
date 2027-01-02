@@ -8,7 +8,7 @@ const EMPLOYEE_COOKIE = "__Host-trexure_employee_session";
 
 function req(
   path: string,
-  opts: { cookie?: boolean; receiverCookie?: boolean; employeeCookie?: boolean } = {},
+  opts: { cookie?: boolean; receiverCookie?: boolean; employeeCookie?: boolean; authorization?: string } = {},
 ): NextRequest {
   const headers = new Headers();
   const jar: string[] = [];
@@ -16,6 +16,7 @@ function req(
   if (opts.receiverCookie) jar.push(`${RECEIVER_COOKIE}=sometoken`);
   if (opts.employeeCookie) jar.push(`${EMPLOYEE_COOKIE}=sometoken`);
   if (jar.length) headers.set("cookie", jar.join("; "));
+  if (opts.authorization) headers.set("authorization", opts.authorization);
   return new NextRequest(new URL(`http://localhost:3000${path}`), { headers });
 }
 
@@ -39,6 +40,12 @@ describe("middleware", () => {
   it("serves the logo to visitors with no workspace session", () => {
     expect(middleware(req("/logo.png")).status).toBe(200);
     expect(middleware(req("/logo.png", { receiverCookie: true })).status).toBe(200);
+  });
+
+  it("serves the privacy page without a session, but not the recording relay (#327)", () => {
+    expect(middleware(req("/privacy")).status).toBe(200);
+    expect(middleware(req("/api/replay/s")).status).toBe(401);
+    expect(middleware(req("/api/replay/array/phc_x/config")).status).toBe(401);
   });
 
   it("allows the self-serve signup page and API without a session (#33)", () => {
@@ -66,6 +73,30 @@ describe("middleware", () => {
     const res = middleware(req("/api/payments"));
     expect(res.status).toBe(401);
     expect(res.headers.get("content-type")).toContain("application/problem+json");
+  });
+
+  it.each(["/api/payments", "/api/payments?limit=5", "/api/payments/pay_1/receipt"])(
+    "lets an API-key request reach %s, whose handler checks the key",
+    (path) => {
+      expect(middleware(req(path, { authorization: "Bearer trx_sk_x" })).status).toBe(200);
+      expect(middleware(req(path)).status).toBe(401);
+      expect(middleware(req(path, { authorization: "Basic dXNlcjpwYXNz" })).status).toBe(401);
+    },
+  );
+
+  it.each([
+    "/api/keys",
+    "/api/payments/pay_1",
+    "/api/payments/pay_1/decrypt",
+    "/api/payments/pay_1/receipt/extra",
+    "/api/payments/a/b/receipt",
+    "/api/team/invitations",
+  ])("an API key does not open %s", (path) => {
+    expect(middleware(req(path, { authorization: "Bearer trx_sk_x" })).status).toBe(401);
+  });
+
+  it("an API key does not open a page", () => {
+    expect(middleware(req("/payments", { authorization: "Bearer trx_sk_x" })).status).toBe(307);
   });
 
   it("lets an authenticated request through", () => {

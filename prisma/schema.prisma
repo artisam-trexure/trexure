@@ -63,6 +63,12 @@ enum LegStatus {
   FAILED
 }
 
+enum SettlementStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+}
+
 // Employee onboarding / HR (#133). Foundation for salary advance (#134) and
 // non-monetary → cash conversion (#135).
 enum EmploymentStatus {
@@ -299,6 +305,7 @@ model Payment {
   encryptedNote     Bytes?
   noteNonce         Bytes?
   legs              PaymentLeg[]
+  settlement        PaymentSettlement?
   receipt           Receipt?
   notifications     Notification[]
   claimLink         ClaimLink?
@@ -417,6 +424,27 @@ model PaymentLeg {
   @@unique([paymentId, legType]) // idempotency: one leg of each type
   @@index([txHash])
   @@index([providerRef])
+}
+
+// The real path payment behind a USDC payment (#321), one per payment. Amounts
+// are the network's: `amountReceived` comes from the transaction result.
+model PaymentSettlement {
+  id             String           @id @default(cuid())
+  paymentId      String           @unique
+  payment        Payment          @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  status         SettlementStatus @default(PENDING)
+  sendAsset      String // "native" or "CODE:ISSUER"
+  receiveAsset   String
+  amountSent     Decimal          @db.Decimal(38, 8)
+  amountExpected Decimal          @db.Decimal(38, 8) // what the quote promised
+  minReceived    Decimal          @db.Decimal(38, 8)
+  amountReceived Decimal?         @db.Decimal(38, 8) // null until confirmed
+  maxSlippageBps Int
+  path           Json // intermediate hops, same notation as the assets
+  txHash         String?          @unique
+  ledger         Int?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 }
 
 model Receipt {

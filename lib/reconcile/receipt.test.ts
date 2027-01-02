@@ -8,6 +8,7 @@ const h = vi.hoisted(() => {
   const receipts = new Map<string, any>();
   const anchorConfigs: any[] = [];
   const yieldPositions = new Map<string, any>();
+  const settlements = new Map<string, any>();
   const prisma = {
     payment: {
       findUnique: async ({ where, include }: any) => {
@@ -17,6 +18,7 @@ const h = vi.hoisted(() => {
         if (include?.legs) out.legs = legs.filter((l) => l.paymentId === p.id);
         if (include?.receipt) out.receipt = receipts.get(p.id) ?? null;
         if (include?.yieldPosition) out.yieldPosition = yieldPositions.get(p.id) ?? null;
+        if (include?.settlement) out.settlement = settlements.get(p.id) ?? null;
         return out;
       },
     },
@@ -34,12 +36,13 @@ const h = vi.hoisted(() => {
       },
     },
   };
-  return { store: { payments, legs, receipts, anchorConfigs, yieldPositions }, prisma };
+  return { store: { payments, legs, receipts, anchorConfigs, yieldPositions, settlements }, prisma };
 });
 
 vi.mock("../db", () => ({ prisma: h.prisma, forTenant: () => h.prisma }));
 
 import { Prisma } from "../generated/prisma/client";
+import { DEMO_FX_RATES, quoteTargetAmount } from "../fx";
 import { buildReceipt } from "./receipt";
 
 function seedSettleable() {
@@ -48,6 +51,7 @@ function seedSettleable() {
   h.store.receipts.clear();
   h.store.anchorConfigs.length = 0;
   h.store.yieldPositions.clear();
+  h.store.settlements.clear();
   h.store.payments.set("p1", {
     id: "p1", tenantId: "t1", intentId: "intent_1",
     sourceAsset: "USDC", sourceAmount: "2500.00",
@@ -86,11 +90,11 @@ describe("buildReceipt", () => {
     expect(typeof r.amounts.destination.value).toBe("string");
     expect(typeof r.fx.rate).toBe("string");
     expect(typeof r.slippage).toBe("string");
-    expect(r.amounts.source).toEqual({ currency: "USD", value: "2500.00" });
+    expect(r.amounts.source).toEqual({ currency: "USDC", value: "2500.00" });
     expect(r.amounts.destination).toEqual({ currency: "PHP", value: "141750.00" });
     expect(r.fx.rate).toBe("56.70"); // 141750 / 2500
 
-    expect(r.fees).toEqual({ network: expect.stringMatching(/XLM$/), anchor: expect.stringMatching(/^PHP /), platform: "0.00" });
+    expect(r.fees).toEqual({ network: expect.stringMatching(/XLM$/), anchor: "Not charged (demo)", platform: "0.00" });
     expect(r.onchain).toEqual({ txHash: "tx_deadbeef", ledger: 123456, proofHash: "proof_abc", asset: "USDC" });
     expect(typeof r.onchain.ledger).toBe("number");
     expect(r.fiat).toEqual({ provider: "mock-anchor", reference: "mock_payout_1", bankRef: "PH-BANK-1" });
@@ -102,6 +106,58 @@ describe("buildReceipt", () => {
     await buildReceipt("p1");
     expect(h.store.receipts.size).toBe(1);
     expect(h.store.receipts.get("p1").json.status).toBe("settled");
+  });
+
+  it("shows the anchor fee only when the workspace has set one", async () => {
+    h.store.anchorConfigs.push({ tenantId: "t1", config: { anchorFeeFlat: "25" } });
+    expect((await buildReceipt("p1")).fees.anchor).toBe("PHP 25.00");
+  });
+
+  describe("settlement block (#324)", () => {
+    const D = Prisma.Decimal;
+    const saved = {
+      status: "CONFIRMED", sendAsset: "native", receiveAsset: "USDC:GISSUER",
+      amountSent: new D("1200"), amountExpected: new D("2500"), minReceived: new D("2475"),
+      amountReceived: new D("2487.5"), txHash: "swap_tx", ledger: 123400,
+    };
+    const block = {
+      txHash: "swap_tx", ledger: 123400, explorerUrl: "https://stellar.expert/explorer/testnet/tx/swap_tx",
+      sendAsset: "XLM", receiveAsset: "USDC", amountSent: "1200.0000000", amountExpected: "2500.0000000",
+      minReceived: "2475.0000000", amountReceived: "2487.5000000", rate: "2.0729166", slippage: "0.0050000",
+    };
+
+    it("equals the saved settlement, next to the commitment record", async () => {
+      h.store.settlements.set("p1", saved);
+      const r = await buildReceipt("p1");
+      expect(r.settlement).toEqual(block);
+      expect(r.onchain.txHash).toBe("tx_deadbeef");
+    });
+
+    it("does not move with the demo rate", async () => {
+      h.store.settlements.set("p1", saved);
+      const before = await buildReceipt("p1");
+      const rate = DEMO_FX_RATES["USD:PHP"]!;
+      try {
+        DEMO_FX_RATES["USD:PHP"] = "99.00";
+        const payout = quoteTargetAmount("2500.00", "USD", "PHP");
+        h.store.payments.get("p1").targetAmount = payout;
+        h.store.legs.find((l) => l.legType === "FIAT").amount = payout;
+        const after = await buildReceipt("p1");
+        expect(after.fx.rate).toBe("99.00");
+        expect(before.fx.rate).toBe("56.70");
+        expect(after.settlement).toEqual(before.settlement);
+      } finally {
+        DEMO_FX_RATES["USD:PHP"] = rate;
+      }
+    });
+
+    it.each([
+      ["there is no settlement", null],
+      ["it is not confirmed", { ...saved, status: "PENDING", amountReceived: null, ledger: null }],
+    ])("is absent when %s", async (_name, settlement) => {
+      h.store.settlements.set("p1", settlement);
+      expect(Object.keys(await buildReceipt("p1"))).not.toContain("settlement");
+    });
   });
 
   it("has no yield block when the payment has no yield position", async () => {

@@ -34,7 +34,7 @@ export function PublicLedgerView({
         </div>
       </div>
       <p className="text-body-md text-on-surface-variant max-w-2xl">
-        This is what anyone can see on the public Stellar ledger: a proof hash and the amount. It does not show your company’s name or who you paid.
+        This is what anyone can see on the public Stellar ledger: a proof hash and the amount. If the payment settles in USDC, that exchange and its amounts are public too. None of it shows your company’s name or who you paid.
       </p>
 
       <div className="bg-surface border border-outline-variant rounded-xl p-8 shadow-xl shadow-black/5 flex flex-col gap-stack-md">

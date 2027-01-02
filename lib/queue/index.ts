@@ -13,6 +13,8 @@ export const QUEUE = {
   SPP_RECONCILE_UNKNOWN: "spp-reconcile-unknown",
   /** Periodic pass over wallet claims that were sent but not confirmed. */
   CLAIM_RECONCILE: "claim-reconcile",
+  /** #322: periodic pass over payments whose USDC moved but that are not confirmed. */
+  SETTLEMENT_RECONCILE: "settlement-reconcile",
 } as const;
 
 /**
@@ -73,4 +75,17 @@ export const claimReconcileQueue: Queue<Record<string, never>> = new Queue<Recor
 
 export async function scheduleClaimReconcile(): Promise<void> {
   await claimReconcileQueue.upsertJobScheduler(QUEUE.CLAIM_RECONCILE, { every: 5 * 60 * 1000 }, { name: "pass" });
+}
+
+export const settlementReconcileQueue: Queue<Record<string, never>> = new Queue<Record<string, never>>(
+  QUEUE.SETTLEMENT_RECONCILE,
+  { connection: redisConnection, defaultJobOptions: { ...defaultJobOptions, attempts: 1 } },
+);
+
+export async function scheduleSettlementReconcile(): Promise<void> {
+  await settlementReconcileQueue.upsertJobScheduler(
+    QUEUE.SETTLEMENT_RECONCILE,
+    { every: 5 * 60 * 1000 },
+    { name: "pass" },
+  );
 }

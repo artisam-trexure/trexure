@@ -7,11 +7,29 @@ in [`openapi.yaml`](./openapi.yaml).
 ## 1. Get an API key
 
 API keys are **tenant-scoped**. Mint one from the Trexure app's **API keys**
-settings (it calls `POST /api/keys` with your session and returns the key **once** —
+settings (Admin role; it calls `POST /api/keys` with your session and returns the key **once** —
 store it securely). Treat it like a password:
 
 - Send it as `Authorization: Bearer <key>`.
 - Never embed it in a browser/client bundle — server-to-server only.
+
+## Or use the client library
+
+[`@trexure/sdk`](https://www.npmjs.com/package/@trexure/sdk) makes the calls below from TypeScript or JavaScript
+(Node 18 or later, no dependencies):
+
+```bash
+npm install @trexure/sdk
+```
+
+```ts
+import { TrexureClient } from "@trexure/sdk";
+
+const trexure = new TrexureClient({ apiKey: process.env.TREXURE_API_KEY! });
+const { items } = (await trexure.listPayments({ status: "SETTLED", limit: 1 })) as { items: { id: string }[] };
+if (!items[0]) throw new Error("This workspace has no settled payment yet.");
+console.log(await trexure.getReceipt(items[0].id));
+```
 
 ## 2. Create a payment
 
@@ -30,7 +48,15 @@ curl -sS -X POST https://app.trexure.xyz/api/payments \
 ```
 
 Returns `201` with `{ "id": "...", "status": "PENDING" }`. The optional
-`Idempotency-Key` header dedupes retries. List with
+`Idempotency-Key` header dedupes retries: send the same key with the same details. The same key
+with different details is a `422`; a `409` means the first call may still be running, so check your
+payments before sending again with a new key.
+
+`sourceAsset` is `USDC` or `XLM`, and the amount has at most 7 decimal places. Where USDC settlement
+is on, a `USDC` payment is exchanged on Stellar before the call returns, so allow 10 to 20 seconds. If the
+exchange would deliver too little, you get a `422` and nothing is sent.
+
+List with
 `GET /api/payments` (same auth; supports `status`, `corridor`, `cursor`, `limit`).
 
 ## 3. Fetch a receipt
@@ -41,7 +67,9 @@ curl -sS https://app.trexure.xyz/api/payments/<PAYMENT_ID>/receipt \
 ```
 
 A `200` returns the receipt JSON (corridor, amounts, FX, fees, on-chain + fiat
-legs, privacy flags — the same document the app renders). Example:
+legs, privacy flags — the same document the app renders). A payment settled in USDC also has a
+`settlement` block with the exchange's transaction hash, amounts, rate and slippage; see `Settlement` in
+[`openapi.yaml`](./openapi.yaml). Example:
 
 ```json
 {

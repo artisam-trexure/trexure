@@ -19,10 +19,13 @@ export function PaymentLifecycle({
   payment,
   initialReceipt,
   csrfToken,
+  canPay,
 }: {
   payment: PaymentDetail;
   initialReceipt: Receipt | null;
   csrfToken: string;
+  /** Whether this user may trigger the payout; without it the steps are read-only. */
+  canPay: boolean;
 }): JSX.Element {
   const router = useRouter();
   const onchainLeg = payment.legs.find((l) => l.legType === "ONCHAIN");
@@ -108,7 +111,7 @@ export function PaymentLifecycle({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="font-geist text-headline-lg text-on-surface">Payment Lifecycle</h1>
-          <p className="mt-1 font-mono text-body-sm text-on-surface-variant">intent: {payment.intentId}</p>
+          <p className="mt-1 break-all font-mono text-body-sm text-on-surface-variant">intent: {payment.intentId}</p>
         </div>
       </div>
 
@@ -128,18 +131,20 @@ export function PaymentLifecycle({
       <div className="flex flex-col gap-stack-md">
         <div className="flex items-center justify-between">
           <h2 className="font-geist text-headline-md text-on-surface">Auto-Reconciliation</h2>
-          <button
-            type="button"
-            onClick={triggerPayout}
-            disabled={!canTriggerPayout || reconciling || matched}
-            className={
-              !canTriggerPayout || reconciling || matched
-                ? "bg-surface-container-highest text-on-surface-variant opacity-50 cursor-not-allowed rounded-lg font-bold px-6 py-2.5"
-                : "bg-accent text-on-primary rounded-lg font-bold px-6 py-2.5 shadow-lg shadow-accent/20 hover:opacity-90 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-            }
-          >
-            {matched ? "Settled" : reconciling ? "Reconciling…" : "Trigger Payout"}
-          </button>
+          {canPay && (
+            <button
+              type="button"
+              onClick={triggerPayout}
+              disabled={!canTriggerPayout || reconciling || matched}
+              className={
+                !canTriggerPayout || reconciling || matched
+                  ? "bg-surface-container-highest text-on-surface-variant opacity-50 cursor-not-allowed rounded-lg font-bold px-6 py-2.5"
+                  : "bg-accent text-on-primary rounded-lg font-bold px-6 py-2.5 shadow-lg shadow-accent/20 hover:opacity-90 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              }
+            >
+              {matched ? "Settled" : reconciling ? "Reconciling…" : "Trigger Payout"}
+            </button>
+          )}
         </div>
         <ReconciliationRow
           onchainRef={onchainLeg?.txHash ?? payment.proofHash ?? "pending"}

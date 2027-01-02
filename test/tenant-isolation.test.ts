@@ -62,6 +62,24 @@ describe("forTenant tenant isolation", () => {
     expect(leaked).toBeNull();
   });
 
+  it("one workspace cannot read or change another's settlement (#321)", async () => {
+    const bPayment = await prisma.payment.findUniqueOrThrow({ where: { intentId: INTENT_B } });
+    const data = {
+      sendAsset: "native", receiveAsset: "USDC:GISSUER", amountSent: "46.3812340", amountExpected: "100",
+      minReceived: "99", amountReceived: "100", maxSlippageBps: 100, path: [], status: "CONFIRMED" as const,
+    };
+    const settlement = await prisma.paymentSettlement.upsert({
+      where: { paymentId: bPayment.id }, update: data, create: { ...data, paymentId: bPayment.id },
+    });
+    const asA = forTenant(TENANT_A).paymentSettlement;
+    expect(await asA.findMany({ where: { paymentId: bPayment.id } })).toEqual([]);
+    expect(await asA.findUnique({ where: { id: settlement.id } })).toBeNull();
+    expect((await asA.updateMany({ where: { id: settlement.id }, data: { status: "FAILED" } })).count).toBe(0);
+    const own = await forTenant(TENANT_B).paymentSettlement.findUnique({ where: { id: settlement.id } });
+    expect(own?.status).toBe("CONFIRMED");
+    expect(own?.amountSent.toString()).toBe("46.381234");
+  });
+
   it("create forces the scoped tenantId", async () => {
     const created = await forTenant(TENANT_A).payment.create({
       data: {

@@ -17,7 +17,7 @@ The reset refuses to run when `NODE_ENV=production` unless `ALLOW_DB_RESET=true`
 | Role | Username / email | Password | Notes |
 |------|------------------|----------|-------|
 | **ADMIN** | `admin` | `$SEED_ADMIN_PASSWORD` (from `.env`) | sees `/reports`, `/admin`, everything |
-| **VIEWER** | `member` | `demo-member-pass-2026` | read-only tenant user (no `/reports`, `/employees`, or `/settings/team`) |
+| **VIEWER** | `member` | `demo-member-pass-2026` | read-only tenant user: sees payments and receipts, cannot create payments or change settings (no `/reports`, `/employees`, `/payments/new`, `/pool`, `/settings/api-keys` or `/settings/team`) |
 | **Receiver** | `maria@freelance.demo` | `demo-maria-pass-2026` | freelancer — has a claimed wallet disbursement |
 | **Receiver** | `jose@freelance.demo` | `demo-jose-pass-2026` | freelancer — has a claimed wallet disbursement |
 | **Receiver** | `ana@freelance.demo` | `demo-ana-pass-2026` | freelancer — has a claimed bank disbursement |

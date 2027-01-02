@@ -1,8 +1,8 @@
 /**
- * Trexure API client (#198, part of #189).
+ * Trexure API client.
  *
- * A tiny, dependency-free wrapper over Trexure's public API so other Stellar apps
- * can embed the reconciliation + receipt primitive. Uses the global `fetch`
+ * A small, dependency-free wrapper over Trexure's public API, so other Stellar
+ * apps can create payments and fetch their receipts. Stellar testnet only. Uses the global `fetch`
  * (Node 18+/browsers); pass `opts.fetch` to inject a custom transport or a mock.
  *
  * Security: an API key is tenant-scoped — never ship it in a browser bundle.
@@ -11,7 +11,7 @@
 export interface TrexureClientOptions {
   /** A tenant API key, minted from the Trexure app's API-keys settings. */
   apiKey: string;
-  /** API origin. Defaults to the hosted staging app. */
+  /** API origin. Defaults to the hosted testnet app. */
   baseUrl?: string;
   /** Injectable fetch (defaults to the global). Useful for tests/proxies. */
   fetch?: typeof fetch;
@@ -30,13 +30,13 @@ export class TrexureApiError extends Error {
   }
 }
 
-/** Body for creating a payment — mirrors the API's `createPaymentSchema`. */
+/** Body for creating a payment. */
 export interface CreatePaymentInput {
   /** Opaque label for the recipient (name, invoice id, …). */
   recipientRef: string;
-  /** Positive decimal string, e.g. "1500.00". */
+  /** Positive decimal string with at most 7 decimal places, e.g. "1500.00". */
   amount: string;
-  sourceAsset: string;
+  sourceAsset: "USDC" | "XLM";
   targetCurrency: string;
   anchorId: string;
   memo?: string;
@@ -88,8 +88,8 @@ export class TrexureClient {
   }
 
   /**
-   * Create a payment. Pass `idempotencyKey` to safely retry — the API dedupes on
-   * the `Idempotency-Key` header. Throws {@link TrexureApiError} on a non-2xx.
+   * Create a payment. Pass `idempotencyKey` to safely retry within 24 hours — the
+   * API dedupes on the `Idempotency-Key` header. Throws {@link TrexureApiError} on a non-2xx.
    */
   async createPayment(input: CreatePaymentInput, opts?: { idempotencyKey?: string }): Promise<CreatedPayment> {
     return (await this.request("POST", "/api/payments", {

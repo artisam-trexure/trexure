@@ -2,6 +2,7 @@ import "server-only";
 import { config as loadDotenv } from "dotenv";
 import { z } from "zod";
 import { StrKey } from "@stellar/stellar-sdk";
+import { MAX_SLIPPAGE_BPS, MIN_SLIPPAGE_BPS } from "./settlement/slippage";
 
 // Next.js loads .env for the app, but standalone entrypoints (worker, prisma
 // seed, tests) need it loaded explicitly. Safe to call repeatedly.
@@ -47,6 +48,26 @@ const EnvSchema = z.object({
       message: "SETTLEMENT_USDC_ISSUER must be a G… account id",
     })
     .default("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"),
+  // How much less than the quoted amount a settlement may deliver, in basis
+  // points (#320). 100 = 1%: a 100 USDC payment never settles below 99 USDC.
+  SETTLEMENT_MAX_SLIPPAGE_BPS: z
+    .string()
+    .regex(/^\d+$/, "SETTLEMENT_MAX_SLIPPAGE_BPS must be a whole number of basis points")
+    .transform(Number)
+    .refine((v) => v >= MIN_SLIPPAGE_BPS && v <= MAX_SLIPPAGE_BPS, {
+      message: `SETTLEMENT_MAX_SLIPPAGE_BPS must be from ${MIN_SLIPPAGE_BPS} to ${MAX_SLIPPAGE_BPS} (100 = 1%)`,
+    })
+    .default(100),
+  // Settle USDC payments with a real path payment (#321): the operator swaps XLM
+  // and the USDC goes to SETTLEMENT_ACCOUNT. Off by default: it moves value.
+  ENABLE_USDC_SETTLEMENT: boolFromString.default(false),
+  // The platform's testnet account that receives settled USDC, standing in for
+  // the payout provider. Public address only; its secret never reaches the app.
+  // Create it with scripts/settlement/setup-settlement-account.mjs.
+  SETTLEMENT_ACCOUNT: z
+    .string()
+    .refine((v) => StrKey.isValidEd25519PublicKey(v), { message: "SETTLEMENT_ACCOUNT must be a G… account id" })
+    .optional(),
   // ZK proving mode for `shield` (#46). "live" generates a REAL Groth16 proof
   // (snarkjs BLS12-381, local — no network) and stores a real-commitment
   // proofHash that verify-proof can check on-chain; "fallback" uses the labeled
@@ -82,6 +103,9 @@ const EnvSchema = z.object({
   ENABLE_ANALYTICS: boolFromString.default(false),
   POSTHOG_KEY: z.string().regex(/^phc_[A-Za-z0-9]+$/, "POSTHOG_KEY must be a PostHog project key (phc_…)").optional(),
   POSTHOG_HOST: z.string().url().default("https://us.i.posthog.com"),
+  // Masked session replay for signed-in users who accept analytics (#327). Also needs
+  // POSTHOG_KEY, and replay switched on in the PostHog project.
+  ENABLE_SESSION_REPLAY: boolFromString.default(false),
   // Gate for brand-new payment submission (#32). Defaults ON now that the
   // shielded_transfer contract is deployed (#31/#36) and the create→SETTLED
   // loop runs end-to-end on testnet (#40). Set "false" as a deploy-time kill
@@ -93,7 +117,7 @@ const EnvSchema = z.object({
   ENABLE_POOL_RAIL: boolFromString.default(false),
   // Deployed ShieldedPool contract (P5, #64). Defaults to the demo deployment
   // recorded in zk/pool-deploy.json; override per environment.
-  POOL_CONTRACT_ID: z.string().min(1).default("CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX"),
+  POOL_CONTRACT_ID: z.string().min(1).default("CA2YL3NG5PAAE5HEQZOR4O32FT63X5LC6MRX3EPVEPPCOZBMCDJ2XEXR"),
 
   // Stellar Private Payments rail (#266, spike #223). Master gate; defaults OFF.
   // When on, the app shells out to the `spp` CLI (JSON mode) as a single
@@ -136,6 +160,9 @@ const EnvSchema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(1),
   S3_FORCE_PATH_STYLE: boolFromString,
+}).refine((v) => !v.ENABLE_USDC_SETTLEMENT || v.SETTLEMENT_ACCOUNT !== undefined, {
+  path: ["SETTLEMENT_ACCOUNT"],
+  message: "SETTLEMENT_ACCOUNT is required when ENABLE_USDC_SETTLEMENT is true",
 });
 
 const parsed = EnvSchema.safeParse(process.env);

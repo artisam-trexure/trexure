@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireSession } from "@/lib/auth/session";
+import { requireRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { runPoolDemo } from "@/lib/pool/demo";
 import { poolDemoSchema } from "@/lib/validation/pool";
@@ -18,7 +19,7 @@ export async function POST(req: Request): Promise<Response> {
     return problem(404, "Not Found", "The private on-chain transfer rail is disabled");
   }
   try {
-    await requireSession();
+    requireRole(await requireSession(), FINANCE_ROLES);
     assertCsrf(req);
 
     const json = await req.json().catch(() => ({}));

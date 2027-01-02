@@ -79,10 +79,14 @@ export async function buildAndSubmitPrivatePayment(args: {
 /** About 11 hours of ledgers; one getEvents call scans at most about 10,000. */
 const RECENT_LEDGERS = 8_000;
 
-/** Where to start looking for a transaction that was sent recently, but in an unknown ledger. */
-export async function recentStartLedger(): Promise<number> {
+/**
+ * Where to start looking for a transaction in an unknown ledger: `notBefore` when
+ * it is known to be no older than that, otherwise about 11 hours back. Never
+ * earlier than what the RPC still has.
+ */
+export async function recentStartLedger(notBefore?: number | null): Promise<number> {
   const { latestLedger, oldestLedger } = await server.getHealth();
-  return Math.max(oldestLedger, latestLedger - RECENT_LEDGERS);
+  return Math.max(oldestLedger, notBefore ?? latestLedger - RECENT_LEDGERS);
 }
 
 /**
@@ -98,7 +102,9 @@ export async function appliedInLedger(txHash: string): Promise<number | null> {
 }
 
 /**
- * Wrap Soroban RPC getEvents for a contract/topic from a starting ledger.
+ * Wrap Soroban RPC getEvents for a contract/topic from a starting ledger up to
+ * the latest one. One call scans at most about 10,000 ledgers, so an older start
+ * is read page by page.
  * The topic filter is the intentId as an XDR-encoded ScVal string (the RPC
  * matches base64 ScVals, not raw text). The event value decodes to the
  * commitment the contract recorded — mapped to the reconciliation shape
@@ -114,18 +120,25 @@ export async function getContractEvents(args: {
   topic: string;
   startLedger: number;
 }): Promise<Array<{ txHash: string; ledger: number; proofHash: string; sender?: string }>> {
-  const res = await server.getEvents({
-    startLedger: args.startLedger,
-    filters: [
-      {
-        type: "contract",
-        contractIds: [args.contractId],
-        topics: [[nativeToScVal(args.topic, { type: "string" }).toXDR("base64")]],
-      },
-    ],
-  });
+  const filters: rpc.Api.EventFilter[] = [
+    {
+      type: "contract",
+      contractIds: [args.contractId],
+      topics: [[nativeToScVal(args.topic, { type: "string" }).toXDR("base64")]],
+    },
+  ];
+  let res = await server.getEvents({ startLedger: args.startLedger, filters });
+  const events = [...(res.events ?? [])];
+  const { latestLedger } = res;
+  // The cursor's first part holds the ledger scanned up to, in its high 32 bits.
+  while (res.cursor && Number(BigInt(res.cursor.split("-")[0]!) >> 32n) < latestLedger) {
+    const { cursor } = res;
+    res = await server.getEvents({ cursor, filters });
+    events.push(...(res.events ?? []));
+    if (res.cursor === cursor) break; // no progress: the RPC has nothing further
+  }
 
-  return (res.events ?? []).map((e: { txHash: string; ledger: number; value: unknown }) => {
+  return events.map((e: { txHash: string; ledger: number; value: unknown }) => {
     // Let a decode failure (or an unexpected non-string shape) propagate rather than
     // swallowing it into "[object Object]" — the contract records a string commitment,
     // so anything else is SDK/RPC shape drift the watcher should retry, not persist as

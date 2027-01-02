@@ -24,7 +24,7 @@ import { POST, GET } from "./route";
 
 beforeEach(() => {
   for (const fn of Object.values(h)) fn.mockReset();
-  h.requireSession.mockResolvedValue({ id: "u1", tenantId: "t1" });
+  h.requireSession.mockResolvedValue({ id: "u1", tenantId: "t1", role: "ADMIN" });
   h.forTenant.mockReturnValue({ webhookEndpoint: { create: h.create, findMany: h.findMany } });
   h.aesEncrypt.mockReturnValue({ ciphertext: Buffer.from("ct"), nonce: Buffer.from("no") });
   h.auditCreate.mockResolvedValue({});

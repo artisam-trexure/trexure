@@ -93,6 +93,16 @@ describe("tryReconcile", () => {
     expect(h.store.payments.get("p1").status).toBe("SETTLED");
   });
 
+  it.each(["PENDING", "FAILED"])("a %s settlement keeps the payment from settling (#321)", async (status) => {
+    seedPayment("ONCHAIN_CONFIRMED");
+    h.store.legs.push(onchainLeg(), fiatLeg());
+    h.store.payments.get("p1").settlement = { status };
+    expect(await tryReconcile("p1")).toBe("WAITING");
+    expect(h.store.receipts.size).toBe(0);
+    h.store.payments.get("p1").settlement = { status: "CONFIRMED" };
+    expect(await tryReconcile("p1")).toBe("SETTLED");
+  });
+
   it("double reconcile after SETTLED is a no-op (one receipt)", async () => {
     seedPayment("ONCHAIN_CONFIRMED");
     h.store.legs.push(onchainLeg(), fiatLeg());

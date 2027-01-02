@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, within } from "@testing-library/react";
 
 import { ReceiptPanel } from "@/components/ReceiptPanel";
 
@@ -34,7 +34,43 @@ const poolWalletReceipt = {
   privacy: { shielded: true, viewKeyDisclosed: false },
 };
 
+const settlement = {
+  txHash: "a".repeat(64), ledger: 6500000, explorerUrl: `https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`,
+  sendAsset: "XLM", receiveAsset: "USDC", amountSent: "1200.0000000", amountExpected: "2500.0000000",
+  minReceived: "2475.0000000", amountReceived: "2487.5000000", rate: "2.0729166", slippage: "0.0050000",
+};
+
 describe("ReceiptPanel", () => {
+  it("shows the settlement apart from the commitment record, with a link to the explorer (#324)", () => {
+    render(<ReceiptPanel receipt={{ ...fiatReceipt, settlement }} />);
+    const section = within(screen.getByRole("region", { name: "Settlement on Stellar" }));
+    expect(section.getByRole("link").getAttribute("href")).toBe(settlement.explorerUrl);
+    expect(section.getByRole("link").textContent).toBe(settlement.txHash);
+    for (const text of ["1200.0000000 XLM", "2475.0000000 USDC", "2487.5000000 USDC", "1 XLM = 2.0729166 USDC", "0.50%"]) {
+      expect(section.getByText(text)).toBeTruthy();
+    }
+    expect(section.queryByText("fiattx")).toBeNull();
+    expect(screen.getByText("Commitment record")).toBeTruthy();
+    expect(screen.getByText("fiattx")).toBeTruthy();
+  });
+
+  it("without a settlement: no settlement section, and the usual rows", () => {
+    render(<ReceiptPanel receipt={fiatReceipt} />);
+    expect(screen.queryByText("Settlement on Stellar")).toBeNull();
+    expect(screen.getByText("Transaction ID")).toBeTruthy();
+    expect(screen.getByText("Slippage")).toBeTruthy();
+    expect(screen.getByText("PHP 50.00")).toBeTruthy();
+  });
+
+  it("says when the payout and its rate are simulated, and only then", () => {
+    const { rerender } = render(<ReceiptPanel receipt={fiatReceipt} />);
+    expect(screen.getByText(/Simulated bank payout/)).toBeTruthy();
+    expect(screen.getByText("56.70 (demo)")).toBeTruthy();
+    rerender(<ReceiptPanel receipt={{ ...fiatReceipt, fiat: { ...fiatReceipt.fiat, provider: "pdax" } }} />);
+    expect(screen.queryByText(/Simulated/)).toBeNull();
+    expect(screen.getByText("56.70")).toBeTruthy();
+  });
+
   it("renders a full fiat receipt with fx/fees/bank ref", () => {
     render(<ReceiptPanel receipt={fiatReceipt} />);
     expect(screen.getByText("FX Rate")).toBeTruthy();

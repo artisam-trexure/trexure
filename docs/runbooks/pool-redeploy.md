@@ -108,8 +108,9 @@ Save the `initTx`. (A second run is safe — it reverts with `AlreadyInitialized
 
 ## Step 3 — Point the app at the new pool
 
-Three places (the app prefers the env var; the JSON drives the demo/sync scan
-start and is the source of truth for the deploy record):
+Three places (the app prefers the env var; the JSON is the source of truth for the
+deploy record, and its `deployLedger` is where the deposit scan of that pool starts).
+The env var and the code can be switched in either order:
 
 1. **Railway (staging) env** — set `POOL_CONTRACT_ID` to the new id and redeploy
    the web + worker services. This is the runtime switch.

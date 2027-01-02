@@ -6,6 +6,7 @@ vi.mock("../stellar/signer-lock", () => ({ withSignerLock }));
 
 import { NoPathError } from "./path-payment";
 import {
+  lookupPathPayment,
   PathPaymentOutcomeUnknownError,
   PathPaymentRejectedError,
   sendPathPaymentStrictSend,
@@ -149,7 +150,8 @@ describe("sendPathPaymentStrictSend (#290)", () => {
     const f = horizon(refused(xdr.PathPaymentStrictSendResult.pathPaymentStrictSendUnderDestmin()));
     const p = send(f);
     await expect(p).rejects.toBeInstanceOf(UnderDestMinError);
-    await expect(p).rejects.toThrow(/less than 20\.5000000 USDC:/);
+    await expect(p).rejects.toMatchObject({ txHash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    await expect(p).rejects.toThrow("The exchange would deliver less than 20.50 USDC, so nothing was sent.");
   });
 
   it("keeps the network's code for any other refusal", async () => {
@@ -193,6 +195,11 @@ describe("unclear submissions (#290)", () => {
     await expect(send(f)).rejects.toBeInstanceOf(UnderDestMinError);
   });
 
+  it("treats an unreadable result as unknown, not as a refusal", async () => {
+    const f = horizon({ status: 200, body: { ledger: 7, result_xdr: "AAAA" } });
+    await expect(send(f)).rejects.toBeInstanceOf(PathPaymentOutcomeUnknownError);
+  });
+
   it("keeps looking past the transaction's validity before reporting it unknown, with the hash", async () => {
     vi.useFakeTimers();
     try {
@@ -225,4 +232,74 @@ it("reads the sequence number and sends only while it holds the source account's
   await expect(send(fetchImpl)).rejects.toThrow("busy");
   expect(withSignerLock).toHaveBeenCalledWith(source.publicKey(), expect.any(Function));
   expect(fetchImpl).not.toHaveBeenCalled();
+});
+
+describe("lookupPathPayment (#322)", () => {
+  const sentBefore = new Date("2026-12-29T01:00:00Z");
+  /** Horizon whose newest ledger closed `secondsLater` after `sentBefore`. */
+  const lookup = (tx: Reply, secondsLater = 61) =>
+    lookupPathPayment("ab12", sentBefore, {
+      horizonUrl: `${HORIZON}/`,
+      fetchImpl: (async (url: string) => {
+        const closed_at = new Date(sentBefore.getTime() + secondsLater * 1000).toISOString();
+        const reply = url.startsWith(`${HORIZON}/ledgers?`)
+          ? { status: 200, body: { _embedded: { records: [{ closed_at }] } } }
+          : tx;
+        if (reply instanceof Error) throw reply;
+        return new Response(JSON.stringify(reply.body), { status: reply.status });
+      }) as unknown as typeof fetch,
+    });
+
+  it("reports an applied payment with what arrived", async () => {
+    const tx = { status: 200, body: { ledger: 7, result_xdr: delivered("211794063") } };
+    await expect(lookup(tx)).resolves.toEqual({ status: "applied", ledger: 7, receivedAmount: "21.1794063" });
+  });
+
+  it("reports one the network refused", async () => {
+    const result_xdr = resultXdr(xdr.PathPaymentStrictSendResult.pathPaymentStrictSendUnderDestmin());
+    await expect(lookup({ status: 200, body: { ledger: 7, result_xdr } })).resolves.toEqual({
+      status: "failed", reason: "pathPaymentStrictSendUnderDestmin",
+    });
+  });
+
+  it("takes 'not found' as failed only after the transaction has expired on the network", async () => {
+    await expect(lookup({ status: 404, body: {} })).resolves.toEqual({ status: "failed", reason: "expired" });
+    await expect(lookup({ status: 404, body: {} }, 59)).resolves.toEqual({ status: "unavailable" });
+  });
+
+  it.each([["a 503", { status: 503, body: {} }], ["no connection", new TypeError("fetch failed")]] as Array<[string, Reply]>)(
+    "decides nothing after %s",
+    async (_n, reply) => expect(lookup(reply)).resolves.toEqual({ status: "unavailable" }),
+  );
+});
+
+describe("beforeSubmit (#322)", () => {
+  const horizonLog = (log: string[]) =>
+    (async (url: string, init?: RequestInit) => {
+      log.push(init?.method === "POST" ? "submit" : "read");
+      return url.endsWith("/transactions")
+        ? new Response(JSON.stringify({ ledger: 7, result_xdr: delivered("211794063") }))
+        : new Response(JSON.stringify({ sequence: "1", balances: [{ asset_type: "native", balance: "100.0000000" }] }));
+    }) as unknown as typeof fetch;
+
+  it("gets the hash of the transaction before it is submitted", async () => {
+    const log: string[] = [];
+    let hash = "";
+    const result = await sendPathPaymentStrictSend(args, {
+      horizonUrl: HORIZON, fetchImpl: horizonLog(log),
+      beforeSubmit: async (h) => { hash = h; log.push("saved"); },
+    });
+    expect(log).toEqual(["read", "saved", "submit"]);
+    expect(result.txHash).toBe(hash);
+  });
+
+  it("sends nothing when it fails", async () => {
+    const log: string[] = [];
+    const p = sendPathPaymentStrictSend(args, {
+      horizonUrl: HORIZON, fetchImpl: horizonLog(log),
+      beforeSubmit: async () => { throw new Error("database down"); },
+    });
+    await expect(p).rejects.toThrow("database down");
+    expect(log).toEqual(["read"]);
+  });
 });

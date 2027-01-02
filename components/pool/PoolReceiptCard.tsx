@@ -58,7 +58,7 @@ export function PoolReceiptCard({ receipt }: { receipt: ReceiptLike }): JSX.Elem
         {receipt.corridor && <Line label="Corridor" value={`${receipt.corridor.from} → ${receipt.corridor.to}`} />}
         {src && <Line label="Source" value={`${src.value} ${src.currency}`} />}
         {receipt.fx && <Line label="FX rate" value={receipt.fx.rate} />}
-        {receipt.fees && <Line label="Network fee" value={receipt.fees.network} />}
+        {receipt.fees && <Line label="Network fee" value={`${receipt.fees.network} (estimate)`} />}
         {receipt.fees && <Line label="Anchor fee" value={receipt.fees.anchor} />}
         {receipt.slippage != null && <Line label="Slippage" value={receipt.slippage} />}
         {receipt.onchain?.txHash && <Line label="On-chain tx" value={receipt.onchain.txHash} />}

@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/db";
 import { randomUUID } from "node:crypto";
+import { SAMPLE_INTENT_PREFIX } from "@/lib/demo/replay";
 
-/** Creates a tenant + a SETTLED sample payment with both legs and a receipt. */
-export async function seedSampleForTest(): Promise<{ tenantId: string; paymentId: string }> {
+/** Creates a tenant + a SETTLED payment (the sample, unless told otherwise) with both legs and a receipt. */
+export async function seedSampleForTest(intentPrefix = SAMPLE_INTENT_PREFIX): Promise<{ tenantId: string; paymentId: string }> {
   const tenant = await prisma.tenant.create({ data: { name: `demo-${randomUUID()}` } });
   const payment = await prisma.payment.create({
     data: {
       tenantId: tenant.id,
-      intentId: `intent_${randomUUID()}`,
+      intentId: `${intentPrefix}${randomUUID()}`,
       status: "SETTLED",
       sourceAsset: "USDC",
       sourceAmount: "2500.00000000",

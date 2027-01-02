@@ -1,6 +1,8 @@
 import type { JSX } from "react";
 import Link from "next/link";
 import { listPayments } from "@/lib/data/payments";
+import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { PaymentsFilters } from "./PaymentsFilters";
 import { formatCorridor, formatMoney } from "@/lib/ui/format";
@@ -15,6 +17,7 @@ export default async function PaymentsPage({
 }: {
   searchParams: Promise<{ status?: string; corridor?: string; cursor?: string }>;
 }): Promise<JSX.Element> {
+  const canPay = hasRole(await requireSession(), FINANCE_ROLES);
   const sp = await searchParams;
   const { items, nextCursor } = await listPayments({
     status: sp.status as PaymentStatus | undefined,
@@ -33,12 +36,14 @@ export default async function PaymentsPage({
         <h1 className="font-geist text-headline-lg text-on-surface">Payments</h1>
         <div className="flex flex-wrap items-center gap-4">
           <PaymentsFilters status={sp.status} corridor={sp.corridor} />
-          <Link
-            href="/payments/new"
-            className="bg-primary text-on-primary rounded-lg font-bold px-6 py-2.5 shadow-lg shadow-primary/10 hover:opacity-90 active:scale-95 transition-all"
-          >
-            New Payment
-          </Link>
+          {canPay && (
+            <Link
+              href="/payments/new"
+              className="bg-primary text-on-primary rounded-lg font-bold px-6 py-2.5 shadow-lg shadow-primary/10 hover:opacity-90 active:scale-95 transition-all"
+            >
+              New Payment
+            </Link>
+          )}
         </div>
       </div>
 

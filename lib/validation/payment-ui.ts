@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SOURCE_ASSETS } from "./payments";
 
 export const loginFormSchema = z
   .object({
@@ -12,8 +13,9 @@ export const createPaymentFormSchema = z
     recipientRef: z.string().min(1, "Recipient is required").max(128),
     amount: z
       .string()
-      .regex(/^\d+(\.\d{1,8})?$/, "Amount must be a positive decimal"),
-    sourceAsset: z.string().min(1).max(16),
+      .regex(/^\d+(\.\d+)?$/, { error: "Amount must be a positive decimal", abort: true })
+      .regex(/^\d+(\.\d{1,7})?$/, "Amount can have at most 7 decimal places"),
+    sourceAsset: z.enum(SOURCE_ASSETS, "Choose USDC or XLM"),
     targetCurrency: z.string().min(3).max(8),
     anchorId: z.string().min(1, "Anchor is required"),
     memo: z.string().max(64).optional(),

@@ -1,0 +1,12 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+
+site:
+  title: Trexure — Instawards Milestone Reports
+  structure:
+    - type: space
+      key: trexure-instawards-milestones
+      title: Trexure — Instawards Milestone Reports
+      path: milestone-reports
+      default: true
+      content:
+        directory: ./docs/gitbook

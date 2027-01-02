@@ -6,10 +6,10 @@ vi.mock("@stellar/stellar-sdk", async (original) => {
   const sdk = await original<typeof import("@stellar/stellar-sdk")>();
   return { ...sdk, rpc: { ...sdk.rpc, Server: vi.fn().mockImplementation(function () { return rpcMock; }) } };
 });
-vi.mock("@/lib/env", () => ({
-  env: { STELLAR_RPC_URL: "https://rpc.test", POOL_CONTRACT_ID: "CPOOLTEST" },
-}));
+const envMock = vi.hoisted(() => ({ STELLAR_RPC_URL: "https://rpc.test", POOL_CONTRACT_ID: "CPOOLTEST" }));
+vi.mock("@/lib/env", () => ({ env: envMock }));
 
+import poolDeploy from "@/zk/pool-deploy.json";
 import { poolCapacity, syncPoolLeaves } from "./sync";
 
 /** Far past any real deploy ledger, so the scan start does not depend on zk/pool-deploy.json. */
@@ -38,6 +38,7 @@ const commitmentOf = (byte: number) => BigInt("0x" + Buffer.alloc(32, byte).toSt
 
 beforeEach(() => {
   vi.clearAllMocks();
+  envMock.POOL_CONTRACT_ID = "CPOOLTEST";
   rpcMock.getHealth.mockResolvedValue({ status: "healthy", latestLedger: LATEST, oldestLedger: LATEST - 120_959, ledgerRetentionWindow: 120_960 });
   rpcMock.getContractData.mockResolvedValue(instanceWith(2));
   // What the installed SDK does with testnet's current ledger header.
@@ -50,6 +51,23 @@ describe("syncPoolLeaves", () => {
     rpcMock.getEvents.mockResolvedValue({ events: [deposit(1, 0)], cursor: cursorAt(LATEST) });
     await expect(syncPoolLeaves()).resolves.toEqual([commitmentOf(1)]);
     expect(rpcMock.getEvents.mock.calls[0]![0]).toMatchObject({ startLedger: LATEST - 120_000 });
+  });
+
+  describe("where the scan starts, soon after a new pool is recorded", () => {
+    const latest = poolDeploy.deployLedger + 1_000;
+    beforeEach(() => {
+      rpcMock.getHealth.mockResolvedValue({ latestLedger: latest });
+      rpcMock.getEvents.mockResolvedValue({ events: [deposit(1, 0), deposit(2, 1)], cursor: cursorAt(latest) });
+    });
+
+    it.each([
+      ["at its deploy ledger for the recorded pool", poolDeploy.poolContractId, poolDeploy.deployLedger],
+      ["at the edge of the RPC's history for any other pool", "CPOOLTEST", latest - 120_000],
+    ])("%s", async (_name, contractId, startLedger) => {
+      envMock.POOL_CONTRACT_ID = contractId;
+      await syncPoolLeaves();
+      expect(rpcMock.getEvents.mock.calls[0]![0]).toMatchObject({ startLedger, filters: [{ contractIds: [contractId] }] });
+    });
   });
 
   it("pages until the scan reaches the latest ledger and orders leaves by index", async () => {

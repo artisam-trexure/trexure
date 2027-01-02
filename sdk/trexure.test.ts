@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { TrexureClient, TrexureApiError } from "./trexure";
+import { TrexureClient, TrexureApiError, type CreatePaymentInput } from "./trexure";
 
 const jsonResponse = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -58,7 +58,7 @@ describe("TrexureClient", () => {
     const f = fetchMock(async () => jsonResponse(created, 201));
     const client = new TrexureClient({ apiKey: "k", baseUrl: "https://api.example.com", fetch: f });
 
-    const input = {
+    const input: CreatePaymentInput = {
       recipientRef: "Acme",
       amount: "1500.00",
       sourceAsset: "USDC",

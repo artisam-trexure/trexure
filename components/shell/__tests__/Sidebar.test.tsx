@@ -216,9 +216,7 @@ describe("Sidebar — People & Payroll IA (#234)", () => {
       expect(labelsInOrder()).toEqual([
         "Dashboard",
         "Payments",
-        "New Payment",
         "Settings",
-        "Private Transfer",
         "Batch payments",
       ]);
     });

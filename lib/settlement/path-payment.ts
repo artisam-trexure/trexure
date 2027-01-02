@@ -14,10 +14,12 @@
 import { AppError } from "../http/problem";
 import {
   assetFromHorizon,
+  assetLabel,
   assetQueryParams,
   assetToString,
   InvalidAssetError,
   parseAsset,
+  plainAmount,
   usdc,
   type SettlementAsset,
 } from "./assets";
@@ -47,10 +49,13 @@ type AssetInput = SettlementAsset | string;
 
 export class NoPathError extends AppError {
   constructor(sendAsset: SettlementAsset, destAsset: SettlementAsset, amount: string, mode: PathQuote["mode"]) {
+    const [from, to] = [assetLabel(sendAsset), assetLabel(destAsset)];
+    const exact = plainAmount(amount);
+    const wanted = mode === "strict-send" ? `${exact} ${from} to ${to}` : `${from} to ${exact} ${to}`;
     super(
       422,
       "No exchange path",
-      `Stellar's exchange has no ${mode} path from ${assetToString(sendAsset)} to ${assetToString(destAsset)} for ${amount}: not enough liquidity or no market between these assets.`,
+      `Stellar's exchange cannot convert ${wanted} right now, so nothing was sent.`,
     );
     this.name = "NoPathError";
   }

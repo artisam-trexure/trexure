@@ -76,7 +76,7 @@ lib/                 server-side domain code (all `import "server-only"` where i
 worker/              BullMQ worker entrypoint + jobs (watch-onchain, reconcile, spp-*)
 prisma/              schema.prisma, migrations/, seed.ts
 zk/                  Soroban contracts (zk/verifier), circuits, deploy manifests, scripts
-sdk/                 TypeScript client for the public payments API
+sdk/                 @trexure/sdk: TypeScript client for the public payments API (npm; docs/sdk-release.md)
 homepage/            static marketing site (trexure-landing service)
 docs/                feature log, runbooks, deploy, CI notes, SPP integration
 test/, tests/        integration suites (tenant isolation, demo flows, crypto)
@@ -167,8 +167,8 @@ Rules in full: `docs/migrations.md`. The essentials:
 - **Least privilege**: the `worker` should use its own scoped database role; deploy keys and the Stellar
   operator key stay on as few machines as possible.
 - **Client bundles**: only `NEXT_PUBLIC_*` values reach the browser; never put a secret in one.
-- **Supply chain**: run `pnpm audit --audit-level high` (part of `pnpm ci`) before opening a PR; it is
-  not a job in `.github/workflows/ci.yml` yet, so nothing enforces it automatically. Don't approve package build scripts you
+- **Supply chain**: run `pnpm audit --audit-level high` (part of `pnpm ci`) before opening a PR. CI runs it too, and
+  `cargo audit` for `zk/verifier`. Don't approve package build scripts you
   haven't checked (`pnpm approve-builds`).
 
 ---
@@ -197,8 +197,8 @@ Rules in full: `docs/migrations.md`. The essentials:
 
 `pnpm test` (Vitest) needs Postgres and Redis (`docker compose up -d`); the suite runs single-fork
 because integration tests share one database. CI (`quality` and `build` jobs) runs typecheck, lint,
-tests, build and the responsive check on every PR, and the `contracts` job runs the `zk/verifier` tests and WASM build; the dependency audit runs only in the local `pnpm ci`
-script (§6).
+tests, build and the responsive check on every PR, and the `contracts` job runs the `zk/verifier` tests and WASM build. Both
+`quality` and `contracts` also audit their dependencies (§6).
 
 Minimum coverage that must stay green (mapped in `docs/ci/notes.md`):
 

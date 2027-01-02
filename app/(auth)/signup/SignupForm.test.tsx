@@ -2,12 +2,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const { completeSignup } = vi.hoisted(() => ({ completeSignup: vi.fn() }));
+const { completeSignup, checkSignupLimit } = vi.hoisted(() => ({ completeSignup: vi.fn(), checkSignupLimit: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/auth/csrf", () => ({ assertSameOrigin: () => true, issueCsrfToken: vi.fn(), CSRF_COOKIE_NAME: "csrf" }));
-vi.mock("@/lib/auth/rate-limit", () => ({ rateLimit: async () => ({ allowed: true }) }));
-vi.mock("@/lib/auth/signup", () => ({ completeSignup, SIGNUP_RATE_LIMIT: {}, signupRateLimitKey: () => "k" }));
+vi.mock("@/lib/auth/signup", () => ({ completeSignup, checkSignupLimit }));
 
 import { AppError } from "@/lib/http/problem";
 import { SignupForm } from "./SignupForm";
@@ -24,6 +23,7 @@ function submit(password: string) {
 
 beforeEach(() => {
   completeSignup.mockReset();
+  checkSignupLimit.mockResolvedValue({ allowed: true, retryAfterSec: 0 });
 });
 afterEach(cleanup);
 
@@ -39,4 +39,11 @@ it("keeps them when the username is taken", async () => {
   submit("long-enough-password");
   await screen.findByText("That username is already taken.");
   expect([value("Workspace name"), value("Username"), value("Password")]).toEqual(["Acme Studio", "acme", ""]);
+});
+
+it("says how long to wait when there were too many attempts", async () => {
+  checkSignupLimit.mockResolvedValue({ allowed: false, retryAfterSec: 2520 });
+  submit("long-enough-password");
+  await screen.findByText("Too many signup attempts. Try again in 42 minutes.");
+  expect(completeSignup).not.toHaveBeenCalled();
 });

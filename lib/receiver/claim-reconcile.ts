@@ -7,7 +7,6 @@ import { env } from "@/lib/env";
 import { logger } from "@/lib/log";
 import { buildPoolWalletReceipt } from "@/lib/reconcile/receipt";
 import { markNotificationsClaimedForPayment } from "@/lib/receiver/notifications";
-import { track } from "../analytics";
 
 /**
  * Settles wallet claims that were sent but not confirmed in time, when the
@@ -36,11 +35,11 @@ export async function settleUnfinishedWalletClaims(): Promise<{ checked: number;
       updatedAt: { gte: new Date(Date.now() - LOOK_BACK_MS) },
       legs: { some: { legType: "ONCHAIN", status: "PENDING", txHash: { not: null } } },
     },
-    select: { id: true, tenantId: true, legs: { where: { legType: "ONCHAIN" }, select: { txHash: true, contractId: true } } },
+    select: { id: true, legs: { where: { legType: "ONCHAIN" }, select: { txHash: true, contractId: true } } },
   });
 
   let settled = 0;
-  for (const { id, tenantId, legs } of rows) {
+  for (const { id, legs } of rows) {
     const { txHash, contractId } = legs[0] ?? {};
     if (!txHash || !contractId) continue;
     try {
@@ -48,7 +47,6 @@ export async function settleUnfinishedWalletClaims(): Promise<{ checked: number;
       if (!withdraw || !(await settle(id, txHash, withdraw))) continue;
       settled += 1;
       logger.info({ paymentId: id, txHash }, "unretried wallet claim settled");
-      track("claim_completed", { tenantId }, { method: "wallet" });
       await buildPoolWalletReceipt(id);
       await markNotificationsClaimedForPayment(id);
     } catch (err) {

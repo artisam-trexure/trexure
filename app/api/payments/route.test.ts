@@ -21,6 +21,7 @@ vi.mock("@/lib/idempotency", () => ({
   setCachedIdempotent: vi.fn(),
   releaseIdempotent: vi.fn(),
   IDEM_PENDING: "__pending__",
+  DEFAULT_TTL_SEC: 86_400,
 }));
 vi.mock("@/lib/env", () => ({ env: { ENABLE_NEW_PAYMENTS: true } }));
 vi.mock("@/lib/http/problem", () => ({
@@ -58,7 +59,7 @@ beforeEach(() => {
 
 describe("POST /api/payments — dual auth", () => {
   it("creates for a session user (CSRF-gated), scoped to their tenant", async () => {
-    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "VIEWER", username: "a" });
+    h.getSessionUser.mockResolvedValue({ id: "u1", tenantId: "t1", role: "FINANCE", username: "a" });
     const res = await POST(postReq());
     expect(res.status).toBe(201);
     expect(h.assertCsrf).toHaveBeenCalledOnce();

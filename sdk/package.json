@@ -1,0 +1,46 @@
+{
+  "name": "@trexure/sdk",
+  "version": "0.1.0",
+  "description": "Client for the Trexure API: create private payments on Stellar, list them and fetch their receipts. Testnet only.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "./dist/trexure.js",
+  "types": "./dist/trexure.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/trexure.d.ts",
+      "default": "./dist/trexure.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "keywords": [
+    "stellar",
+    "payments",
+    "reconciliation",
+    "receipts",
+    "trexure"
+  ],
+  "homepage": "https://trexure.xyz",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/artisam-trexure/trexure.git",
+    "directory": "sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/artisam-trexure/trexure/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "test": "vitest run --root .. sdk/trexure.test.ts",
+    "prepublishOnly": "npm test && npm_config_dry_run=false node ../scripts/sdk-pack-check.mjs"
+  }
+}

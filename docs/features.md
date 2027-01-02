@@ -3582,6 +3582,12 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Wallet logos**: the CSP (`img-src 'self' data:`) blocked the wallet kit's third-party images. `GET /api/claim/wallet-icons/[id]` now serves them from our origin; the CSP is unchanged. The URL comes from a fixed list (`lib/wallet/wallet-icons.ts`), only PNGs up to 200 KB pass, and results are cached for a day. A new wallet in the kit needs a line in that list.
 - **Trexure logo**: middleware redirected `/logo.png` to `/login` without a workspace session, so the logo and favicon were broken on login, claim and portal pages. It is now public.
 
+## [Fix] API keys work on the public payments API
+- **Problem**: middleware answered 401 to every `/api/*` request without a session cookie, so the API-key calls in `docs/api/quickstart.md` and `sdk/trexure.ts` never reached the code that checks the key. Route tests missed it because they call the handlers directly.
+- **Fix** (`middleware.ts`): a request with a `Bearer` header now reaches the two routes whose handlers accept a key, `/api/payments` and `/api/payments/{id}/receipt`. The handler still checks the key, so an invalid or revoked one gets a 401. Every other route still needs a session.
+- **Creating a payment** (`lib/zk`): `shield` read the workspace from the session, so it also refused API-key calls. `createPayment` now passes the workspace it was given, which is the authenticated one in both cases.
+- **Checked** on a local production build with `sdk/trexure.ts` and real keys: list, receipt and create work; invalid and revoked keys get 401; another workspace's receipt is 404.
+
 ## [Security] Dependency updates: Next.js, Stellar SDK dependencies, wallet kit
 - **Audit result**: `pnpm audit` goes from 10 critical / 92 high / 98 moderate / 13 low to 0 / 0 / 1 / 0 (`cron-parser`, inside BullMQ 5). Next.js 16.2.9 → 16.5.3, zod 4.4.3 → 4.6.7, axios → 1.23.0, sharp → 0.35.6, vitest 3 → 5.
 - **Why now**: two Next.js denial-of-service advisories apply to any app with server actions, which the public login and signup pages use.
@@ -3641,3 +3647,144 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 - **Times** (`components/ui/Timestamp.tsx`): the dashboard, payments, batches and advances show the reader's own time, as Activity already did, instead of the server's time without a label.
 - **Bank claim result**: one status, and it says the bank payout is simulated.
 - **Smaller**: wider amount field when onboarding an employee, Batch payments is highlighted on the new-batch page, and the Activity filter text no longer runs under its arrow.
+
+## [Instawards W2 · D2] Slippage policy: minimum received for a settlement quote — #320
+- **`lib/settlement/slippage.ts`** (pure, integer stroops): `minReceived(amount, bps)` is the least that may arrive, rounded **up** to the stroop so rounding never loosens the limit; `slippageOf(expected, received)` is `(expected − received) / expected` at 7 places, negative when more arrived than expected, rounded so a loss is never understated.
+- **Env**: `SETTLEMENT_MAX_SLIPPAGE_BPS`, a whole number from 1 to 500, default 100 (1%), so a 100 USDC payment never settles below 99 USDC. Anything else stops the app at start with a message naming the variable. The default means no Railway change is needed.
+- **Limitation**: the limit is relative to the exchange's own quote. It bounds what changes between quoting and sending, not whether the quote was fair; there is no check against an outside reference price.
+- The smoke script uses the module instead of its own arithmetic. The payment flow does not call it yet (#321).
+- **Testnet check (28 Dec 2026)**: 10 XLM → 16.1063839 USDC, minimum 15.9453201, slippage 0, tx `19ade490516457d9a07825cd92f0151aa61c70f89afa3373ebbd40346df62712`.
+
+## [Instawards W2 · D2] USDC payments settle with a real path payment — #321
+- **What moves**: with `ENABLE_USDC_SETTLEMENT=true`, `createPayment` for a USDC payment swaps the operator's XLM through Stellar's built-in exchange and delivers the USDC to `SETTLEMENT_ACCOUNT`, a platform-owned testnet account standing in for the payout provider. XLM payments, and every payment with the flag off (the default), behave as before.
+- **`lib/settlement/settle.ts`**: trustline check → `quoteStrictReceive` for the payment's amount → `minReceived` (#320) → one `sendPathPaymentStrictSend`. It runs after the proof is made and **before** the commitment is recorded, so a refusal leaves no payment, no contract call and no job.
+- **`lib/settlement/trustline.ts`**: `assertCanReceive(account, asset, amount)` has a typed 422 for each case: account missing, no trustline, trustline not authorized, limit too low (open offers counted). USDC from another issuer does not count. If Horizon cannot be read it is a 502, not "no trustline".
+- **`PaymentSettlement`** (migration `add_payment_settlement`, only adds): status, assets, amount sent, expected, minimum and received, limit, path, tx hash, ledger. One per payment, scoped to the workspace through the payment.
+- **Reconcile**: a payment with a settlement does not reach `SETTLED` until that settlement is `CONFIRMED`.
+- **Validation** (API and form): the source asset is `USDC` or `XLM`, and an amount has at most 7 decimal places. Before, the API took any text and any number of decimals.
+- **`scripts/settlement/setup-settlement-account.mjs`**: creates and funds the account, adds the trustline and prints the address. Safe to run again. The secret goes to `~/.trexure/settlement-account.testnet.secret`, readable only by that user, and the app never needs it.
+- **Switching it on** (after #322): run the setup script, set `SETTLEMENT_ACCOUNT` to the printed address and `ENABLE_USDC_SETTLEMENT=true` on `web` and `worker`, and keep XLM in the operator account. The app refuses to start with the flag on and no account.
+- **Failures after the swap** are handled since #322; do not switch it on with an older version.
+- **Creating a USDC payment takes about 10 seconds** with the flag on (swap, then record).
+- **Testnet check (28 Dec 2026)**, local app and worker: 10 USDC, swap `ba9d1744ab4cc7472ef24fbfdf7d6bdcee87551565de8c7707ae2c9c96783459`, record `d034d133365227ffcc5a801032ebca595e4ed65f6b3b90bc13d95f59e1c77955`, `SETTLED`. The PHP payout is simulated.
+
+## [Instawards W2 · D2] A refused swap leaves nothing; a completed one is never paid twice — #322
+- **Refused** (below the minimum, no path, insufficient balance): no payment, leg or settlement row, no contract call, and the `Idempotency-Key` works again. The message is plain, for example "The exchange would deliver less than 99.00 USDC, so nothing was sent."
+- **Swap done, record call failed**: the payment and its settlement are saved and the request answers as created. `watch-onchain` records the commitment (`lib/settlement/finish.ts`). The contract takes an intent once, so repeating is safe; `AlreadyRecorded` counts as done only when the event has our sender and our commitment. Otherwise the payment is `FAILED` with an error in the log, and the settlement stays `CONFIRMED` because the money did move.
+- **Swap outcome unclear**: saved with a `PENDING` settlement and its hash, and not recorded yet. The worker looks the hash up (`lookupPathPayment`): applied → record it; refused, or not found once the network is past its validity → `FAILED`; Horizon unavailable → try again.
+- **No giving up**: a payment that moved USDC is never failed for want of an event. The new `settlement-reconcile` job queues unconfirmed ones again every 5 minutes, from 15 minutes to 7 days after creation. The event search starts at the swap's ledger and reads every page, so a long outage does not hide an event.
+- **Crash-safe**: the payment is saved, with the swap's hash, after the swap is signed and before it is sent. If it cannot be saved, nothing is sent. If the process dies at any later point, the worker looks the hash up and finishes the payment or marks it `FAILED`. A refusal removes the saved payment again, so one can show as pending for a few seconds first.
+- **Idempotency-Key**: for these payments the reservation lasts 24 hours instead of 5 minutes, so a retry after a crash gets a 409, not a second swap. The New Payment form now sends a key, one per page load, so submitting the same form again never pays twice. The same key with different details gets a 422 instead of the first payment.
+- **Limitation**: reloading the page gives a new key. After a crash the payment is in the list as pending; the form's messages say to check there first.
+- **`scripts/settlement/refused-swap.mjs`**: makes a real refused swap on testnet and checks that the settlement balance did not change. Evidence: `docs/instawards/week-2-evidence.md`.
+- **`ENABLE_USDC_SETTLEMENT`** may now be switched on; the steps are in the #321 entry. It is still off by default.
+
+## [Instawards W2 · D4] Client library packaged for npm as `@trexure/sdk` — #323
+- **`sdk/package.json`**: version 0.1.0, MIT, ES module with type definitions, Node 18+, no dependencies. Only the build output, README and licence are packed. `sdk/` stays outside the pnpm workspace, so the lockfile and the Railway builds do not change.
+- **Public text**: the README is written for npm (install, a receipt in under ten lines, retries, errors, keys never in a browser, testnet only) with full links to the public repo. Internal issue numbers and wording are gone from everything that ships. The client's methods are unchanged.
+- **`pnpm sdk:check`** (`scripts/sdk-pack-check.mjs`): builds, packs, checks the packed files, installs the tarball in an empty project, compiles the README's examples and runs one against a local mock server. Passes on Node 18, 22 and 24.
+- **Published on 29 Dec 2026** as [`@trexure/sdk` 0.1.0](https://www.npmjs.com/package/@trexure/sdk). Later versions are published by hand, with 2FA, by an owner of the `trexure` npm organisation; steps in `docs/sdk-release.md`. Evidence: `docs/instawards/week-2-evidence.md`.
+
+## [Security] Roles are enforced on payments, the pool, keys and settings — #336
+- **Problem**: many handlers only checked that someone was signed in. A Viewer could create payments, pool payouts and API keys, change the payout provider and webhooks, and replace the view key, after which earlier payments cannot be decrypted.
+- **Admin and Finance**: create a payment, pool deposit / withdraw / batch / demo, mock payout, retry reconcile, reset the sample payment.
+- **Admin only** (`SETTINGS_ROLES`): view key, payout provider, webhook secret, API keys, webhook endpoints.
+- **Employee list and details** through the API need Admin or HR, like the page. Advances, conversions, advance eligibility and convertible items need Admin, Finance or HR.
+- **Every role** can still read payments: decrypt, verify the proof, receipts and proof of payment.
+- **Mock payout**: only for a payment of the caller's own workspace. Intent ids are public on-chain, so before this a user could settle another workspace's payment.
+- **Sample reset**: only resets the sample payment. Before this it accepted any payment of the workspace and deleted its receipt.
+- **API keys** work as before: a key belongs to the workspace and has no role.
+- **Screens**: controls a role cannot use are hidden, and their pages answer "not found", like Reports.
+- **Guard test** (`test/api/role-checks.test.ts`): tries every role on every guarded action, and fails when any handler, reads included, has no role check and is not a listed exception.
+
+## [Analytics] Opt-in, masked session replay, with a privacy page — #327
+- **Off by default**: `ENABLE_SESSION_REPLAY` (and `POSTHOG_KEY`). With the flag off, nothing is loaded or shown.
+- **Consent banner** in the signed-in workspace. No PostHog code or request before Accept or after Decline. The choice is per user and can be changed on `/privacy`.
+- **Masked in the browser**: text, inputs and every element attribute except class names and style sheets, which come from our code and show the layout. Figures, inputs and attributes get a mask of one fixed length, so the size of an amount does not show. No console, network, canvas or autocapture. Addresses are templates (`/payments/[id]`).
+- **Allowlist of pages** (`lib/replay/pages.ts`). The payroll and disclosure reports are left out too: one is payroll, the other creates proof links.
+- **Relay** (`/api/replay`): needs a session and an accepted choice, limits size and rate, forwards only the recording body and answers PostHog's remote config with a fixed one. The CSP is unchanged.
+- **`/privacy`**: public page in plain words: who runs Trexure, what is recorded and why, where it is stored and for how long, and people's rights. Linked from the sidebar, sign-up, invites, claim pages and the employee portal. A lawyer still has to confirm it.
+- **Objecting**: `ANALYTICS_EXCLUDED_IDS` stops the server-side events for a user or a workspace.
+- **`pnpm test:replay`** (`test/e2e/session-replay.mjs`): records a real browser session on seeded data, decodes it and looks for every word that was readable on the pages.
+- **New dependency**: `posthog-js` 1.467.8, pinned exactly because the masking is checked against this version. It is a separate chunk, loaded only after Accept.
+- Details and how to switch it on: `docs/analytics.md`.
+
+## [Instawards W2 · D1] A payment is confirmed only by its own commitment — #325
+- **Problem**: the watcher took the operator's first event for an intent and overwrote the stored `proofHash` with the event's value, so a mismatch was hidden. The chain webhook ignored a different hash, filled in a missing one and accepted any contract.
+- **`lib/reconcile/commitment.ts`**: one check for both. The event's commitment must equal the stored one, and its contract, when the event names it, must be the one the payment was recorded on. An event never changes `proofHash`.
+- **Watcher**: looks for the operator's event with the right commitment. If the operator's events all differ, the payment is `FAILED` at once, because the contract takes an intent only once. No confirmed leg, no reconcile job. Events from other senders are still ignored, and no event still means trying again.
+- **Webhook**: a mismatch is answered with 200 and marked processed, and changes nothing else. The watcher decides about the payment.
+- **Audit**: `payment.commitment_mismatch` with both hashes, the transaction and the reason. Activity shows it as "On-chain record does not match the payment" (`lib/audit/labels.ts`).
+- **No stored commitment**: such a payment cannot be verified, so it is not confirmed. Every payment the app creates has one.
+- **Not covered**: a payment that moved USDC and then fails this check keeps its `CONFIRMED` settlement. Getting that money back needs a person; the audit entry is the flag.
+
+## [Instawards W2 · D2] The receipt shows the real settlement: hash, rate and slippage — #324
+- **`settlement` block** (`lib/reconcile/receipt.ts`): optional, built only from the saved `PaymentSettlement` once it is confirmed: transaction hash, ledger, explorer link, amounts sent, expected, minimum and received, rate and slippage. The demo PHP rate has no influence on it. All earlier fields are still there, and `onchain` is still the commitment record.
+- **Receipt panel and PDF**: a "Settlement on Stellar" section with a clickable hash. On these receipts the other transaction is labelled "Commitment record" and the old slippage "Payout slippage".
+- **Source amount** carries the payment's asset (`USDC`), not the corridor's currency (`USD`). It moved on Stellar only when the receipt has a `settlement` block. The corridor is unchanged. Reports read the label from the receipt, so a period with receipts from before and after this change lists USD and USDC separately, each with a correct total.
+- **Anchor fee**: "Not charged (demo)" unless the workspace has `anchorFeeFlat` in its anchor settings. Before, every receipt listed PHP 50.00 that was in no total. The FX report counts it as 0. Stored receipts keep their old text.
+- **Labels**: with the Mock Anchor, the panel and PDF say that the payout is simulated and the rate is a demo rate. The network fee is marked as an estimate. These labels also appear on older receipts, because they were always true.
+- **Public ledger view** says that a USDC settlement and its amounts are public too.
+- **PDF layout**: a section stays together on a page, and the footer no longer lands on an empty extra page.
+- **Phone width**: the intent id on the payment page wraps at 320 px.
+- **API document**: `Settlement` schema in `docs/api/openapi.yaml`.
+- **Testnet check**: `docs/instawards/week-2-evidence.md`.
+
+## [Analytics] One consent choice for events and session replay — #343
+- **Before**: only session replay asked for consent. The server-side events were sent for everyone.
+- **One banner** in the signed-in workspace, "Help us improve Trexure", shown when `ENABLE_ANALYTICS` or `ENABLE_SESSION_REPLAY` is on. The choice (cookie `trexure_analytics_consent`, per user) covers both and can be changed on `/privacy`.
+- **On the server**: `track()` takes the request, reads the choice from it and sends nothing before a yes, after a no, or with another user's yes.
+- **Events removed**: `signup_completed`, `portal_activated`, `claim_completed` and payments made with an API key, because nobody can have accepted at that point. The properties `source`, `method` and `role` went with them.
+- **`/privacy`**: everything is optional and based on consent, with a Cookies section: the site sets only cookies it needs. Sign-up, invites, claims and the employee portal have a plain link to it.
+- **Removed**: `ANALYTICS_EXCLUDED_IDS`, because declining does the same.
+- **Not covered**: events sent before this change stay in PostHog until they are deleted there or expire.
+
+## [Security] Dependency updates and an audit in CI — #346
+- **npm**: `minimatch` 11.0.22 → 11.0.31 through an override (it comes in with the lint setup). `pnpm audit` reports no known vulnerabilities.
+- **Rust** (`zk/verifier`): `serde_json` 1.0.157 and `curve25519-dalek` 4.1.4. The compiled contract is unchanged: `stellar contract build` still gives `797ffbf0…`, the deployed code hash.
+- **CI**: `quality` runs `pnpm audit --audit-level=high` and `contracts` runs `cargo audit`. An advisory we accept needs a reason in `zk/verifier/.cargo/audit.toml`.
+- **Not fixed**: `stellar-xdr` 22 (GHSA-x57h-xx53-v53w, moderate) and `soroban-env-host` 22 (GHSA-pm4j-7r4q-ccg8, low), and `crypto-bigint` 0.5 (RUSTSEC-2026-0387). None of them is compiled into the contract; its tests use them, and the `soroban-sdk` macros use `stellar-xdr` at build time. The first two need a newer `soroban-sdk`, which changes the code hash, so the contract would have to be deployed again.
+- Removed `shot.mjs`, a leftover screenshot script.
+
+## [Ops] Fresh shielded pool on testnet (deployed 29 Dec 2026) — #347
+- **New pool** `CA2YL3NG5PAAE5HEQZOR4O32FT63X5LC6MRX3EPVEPPCOZBMCDJ2XEXR`: same code (wasm `e60b7cd3…`), 16 slots. Recorded in `zk/pool-deploy.json`; the `POOL_CONTRACT_ID` default in `lib/env.ts`, `.env.example` and the README follow it.
+- **Why now**: the 23 Dec pool had its first deposit on 23 Dec at 12:29 UTC. The RPC drops that event around 30 Dec 12:30 UTC, and the pool then stops accepting payouts and claims.
+- **Checked on 30 Dec**: code hash, verifying key, token and depth are the same as in the 23 Dec pool, where a payout, a claim and a refused second claim ran the same day. All 5 deposits in the old pool have been claimed.
+- **Switching**: set `POOL_CONTRACT_ID` on `web` and `worker` before promoting this code. The variable also works with the previous version, but this version with the old address answers 503, because the deposit scan starts at the new pool's deploy ledger. Claim links issued for the old pool do not work on the new one.
+- **Limits**: 16 payouts in total. The first deposit was on 30 Dec at 06:19 UTC, so the pool has to be replaced before about 6 Jan 06:19 UTC.
+
+## [Fix] Pool deposit scan starts in the right place for any pool — #349
+- **Problem**: `syncPoolLeaves` (`lib/pool/sync.ts`) started at the `deployLedger` in `zk/pool-deploy.json`, even when `POOL_CONTRACT_ID` pointed at another pool. After recording a new pool, a deployment still on the old one missed its earlier deposits and answered 503.
+- **Fix**: that ledger is only used for the recorded pool. Any other pool is scanned from the start of the RPC's history (about 7 days).
+- **Effect**: at the next redeploy, `POOL_CONTRACT_ID` and the code can be switched in either order. This replaces the order given in the entry above.
+
+## [Docs] Homepage, documentation and user testing for the last two weeks
+- **Homepage** (`homepage/index.html`): a "New in December 2026" section on USDC settlement, receipts, the payment contract, the commitment check, the npm library, and roles and analytics consent. It says that all of this runs on testnet and that the bank payout is simulated.
+- **Documentation page** (`homepage/docs.html`): client library, how a USDC payment settles, the receipt's `settlement` block, sender authorization and repeated intents. It no longer says that the source is private and that the SDK is not on npm.
+- **README and `docs/`**: brought in line with the current contract, settlement, roles, environment variables and pool limits. `docs/payment-rails.md` said that the ledger reveals only a commitment; the amount and asset are public too.
+- **`user-testing/`**: the guides, the Week 1 answers without personal details, and what changed because of them. Names, recordings and screenshots stay out, because this repository is mirrored publicly.
+
+## [Fix] Sign-up says how long to wait, and a taken username does not count
+- **Problem**: after 5 attempts in an hour from one IP address, sign-up said only "Try again later". Each "username is already taken" answer used up one of the 5, so picking a common username could lock a new person out. A Week 2 tester was locked out.
+- **Message**: the form and `POST /api/auth/signup` give the remaining wait, for example "Try again in 42 minutes".
+- **Limits** (`checkSignupLimit`, `lib/auth/signup.ts`): still 5 per hour per IP address, but a taken username gives its attempt back. A second limit of 20 attempts per hour counts everything, so the form cannot be used to look up usernames without end. When both limits block, the message gives the longer wait.
+- **Taken usernames** are looked up first, before the password hash and the sample on-chain payment.
+
+## [Fix] Payroll includes employees added after the period they started in — #353
+- **Problem**: the onboarding form saved the start date, but the first compensation package started on the day the employee was added. A payroll run only includes packages in force by the end of its period, so a December run left out employees added in January and showed 0 employees and ₱0.00. A Week 2 tester found it.
+- **Fix** (`onboardEmployee`, `lib/hr/employees.ts`): without its own date, the first package starts on the employee's start date. Later package changes still start on the day they are made.
+- **Screens**: the Payroll list says "No one eligible" instead of 0, and an empty run explains which date to check.
+- **Not covered**: employees added before this change keep their package date. Payroll does not prorate, so someone who started in the middle of a period is paid the full month, as before.
+
+## [Docs] Which IP address PostHog can record
+- **Correction**: `docs/analytics.md` and `user-testing/analytics/README.md` could be read as if PostHog had received users' IP addresses, or no address at all. The raw export of 17 to 31 December has an address on every event. For the 23 live events it is our hosting provider's, because the server sends them; `$ip: null` does not stop PostHog from recording the sender.
+- **No change in the app**: users' IP addresses are not sent, as `/privacy` says.
+
+## [Security] ws updated to 8.23.4
+- **Problem**: four new high advisories for `ws` 8 (denial of service: GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525) made the dependency audit in CI fail.
+- **Fix**: a pnpm override, `ws@8` → `^8.23.4`. It comes in through the wallet connection packages (`viem`, and Trezor and Solana packages). `ws` 7, used by WalletConnect, is already at 7.5.16, the patched release of that line, and stays as it is.
+
+## [Docs] GitBook milestone reports and Week 2 user testing
+- **`docs/gitbook/`**: a readable path through the Instawards sprint for the Chapter Lead: status, SOW summary, weekly reports, one page per deliverable, user testing and a short verification path. `gitbook-docs.yaml` maps it to a GitBook site. Update the status table and add a weekly page at the end of each week.
+- **Evidence**: the Week 2 record lists all eight live USDC payments.
+- **`user-testing/week-2/`**: answers, actions and events, with IDs instead of names. Recordings and the original files are linked, with the testers' permission, and stay out of the repository.

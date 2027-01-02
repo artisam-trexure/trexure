@@ -9,7 +9,8 @@ import { AppError } from "@/lib/http/problem";
  * `User.isPlatformAdmin` (see `requirePlatformAdmin`), which self-signup never
  * grants and which no invitation can hand out.
  *
- * - **ADMIN** — owns the workspace: everything below, plus managing the team.
+ * - **ADMIN** — owns the workspace: everything below, plus managing the team
+ *   and its settings (view key, payout provider, webhooks, API keys).
  * - **FINANCE** — moves money and reads the reports (payouts, advances,
  *   conversions, disclosure links, reconciliation).
  * - **HR** — manages people and compensation (employees, roles, packages).
@@ -22,6 +23,13 @@ export const ROLES = ["ADMIN", "FINANCE", "HR", "VIEWER"] as const satisfies rea
 export const FINANCE_ROLES = ["ADMIN", "FINANCE"] as const satisfies readonly Role[];
 /** People and compensation management. */
 export const HR_ROLES = ["ADMIN", "HR"] as const satisfies readonly Role[];
+/** Pay figures needed both to run HR and to approve an advance or conversion. */
+export const PAY_READ_ROLES = ["ADMIN", "FINANCE", "HR"] as const satisfies readonly Role[];
+/**
+ * Workspace settings and credentials. ADMIN only: replacing the view key makes
+ * earlier payments unreadable, and an API key can create payments.
+ */
+export const SETTINGS_ROLES = ["ADMIN"] as const satisfies readonly Role[];
 /** Team management — deliberately ADMIN only. */
 export const TEAM_ROLES = ["ADMIN"] as const satisfies readonly Role[];
 

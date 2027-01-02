@@ -83,6 +83,20 @@ describe("onboardEmployee", () => {
     expect(pto.amount).toBeNull();
   });
 
+  it("starts the first package on the employee's start date, not on the day they were added", async () => {
+    const emp = await onboardEmployee(TENANT, USER, onboardPayload({ email: "backdated@acme.test", startDate: T1 }), T2);
+    expect(emp.currentPackage!.effectiveFrom).toBe(T1.toISOString());
+  });
+
+  it("keeps an explicit package date, and falls back to today without a start date", async () => {
+    const withDate = onboardPayload({ email: "explicit@acme.test", startDate: T1 });
+    withDate.package.effectiveFrom = T2;
+    expect((await onboardEmployee(TENANT, USER, withDate, T1)).currentPackage!.effectiveFrom).toBe(T2.toISOString());
+
+    const noStart = await onboardEmployee(TENANT, USER, onboardPayload({ email: "nostart@acme.test" }), T2);
+    expect(noStart.currentPackage!.effectiveFrom).toBe(T2.toISOString());
+  });
+
   it("rejects a duplicate employee email within the tenant", async () => {
     await onboardEmployee(TENANT, USER, onboardPayload({ email: "dup@acme.test" }), T1);
     await expect(

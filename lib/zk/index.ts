@@ -36,7 +36,7 @@ function gcmDecrypt(key: Buffer, ciphertext: Buffer, nonce: Buffer): Buffer {
 const sha256Hex = (b: Buffer): string => "0x" + createHash("sha256").update(b).digest("hex");
 
 /**
- * Shield a payment payload. Encrypts under the tenant view key in BOTH paths so
+ * Shield a payment payload for `tenantId` (the authenticated tenant). Encrypts under its view key in BOTH paths so
  * decryptWithViewKey round-trips identically.
  *
  * - REAL forked-SPP path (isSppAvailable): runs the WASM prover + privacy-pool
@@ -45,9 +45,9 @@ const sha256Hex = (b: Buffer): string => "0x" + createHash("sha256").update(b).d
  *   proofHash to the ciphertext. This keeps beats 1–2 visually real (SPEC §14.5)
  *   and does NOT fake verification — verifyProofOnChain still calls the chain.
  */
-export async function shield(payload: Record<string, unknown>): Promise<ShieldedPayload> {
+export async function shield(payload: Record<string, unknown>, tenantId: string): Promise<ShieldedPayload> {
   const plaintext = Buffer.from(JSON.stringify(payload), "utf8");
-  const key = await getShieldKey();
+  const key = await getShieldKey(tenantId);
   const bindingId = String((payload as { intentId?: unknown }).intentId ?? "");
 
   try {

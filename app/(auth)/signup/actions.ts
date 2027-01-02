@@ -3,8 +3,8 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { issueCsrfToken, CSRF_COOKIE_NAME, assertSameOrigin } from "@/lib/auth/csrf";
-import { completeSignup, SIGNUP_RATE_LIMIT, signupRateLimitKey } from "@/lib/auth/signup";
-import { rateLimit } from "@/lib/auth/rate-limit";
+import { checkSignupLimit, completeSignup } from "@/lib/auth/signup";
+import { waitText } from "@/lib/auth/rate-limit";
 import { signupSchema } from "@/lib/validation/auth";
 import { AppError } from "@/lib/http/problem";
 import { logger } from "@/lib/log";
@@ -33,8 +33,8 @@ export async function signupAction(_prev: SignupState, formData: FormData): Prom
     return { error: "Please fix the highlighted fields.", fieldErrors, values };
   }
 
-  const ipLimit = await rateLimit(signupRateLimitKey(ip), SIGNUP_RATE_LIMIT);
-  if (!ipLimit.allowed) return { error: "Too many signup attempts. Try again later.", values };
+  const ipLimit = await checkSignupLimit(ip);
+  if (!ipLimit.allowed) return { error: `Too many signup attempts. Try again in ${waitText(ipLimit.retryAfterSec)}.`, values };
 
   try {
     await completeSignup(parsed.data, ip, h.get("user-agent") ?? undefined);

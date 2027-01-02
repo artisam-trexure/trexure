@@ -19,9 +19,14 @@ Per `railway.json` / `railway.web.json` / `railway.worker.json` / `nixpacks.toml
     exactly, so pointing it at a stale host produces a `403 — Request origin not
     allowed`. `APP_URL` is also used to build claim links and emailed notes, so it must
     be the domain users actually browse.
+  - For USDC settlement set `SETTLEMENT_ACCOUNT` and `ENABLE_USDC_SETTLEMENT=true` on **both** `web` and
+    `worker`, and keep XLM in the operator account (setup in
+    [`docs/running-locally.md`](running-locally.md)).
+  - `ZK_CONTRACT_ID` and `POOL_CONTRACT_ID` have to match on `web` and `worker`. A testnet pool has to be
+    replaced about every 7 days ([runbook](runbooks/pool-redeploy.md)).
   - `SHADOW_DATABASE_URL` is not needed.
   - Set `RUN_SEED_ONCE=true` only on first deploy, then remove it.
-- **CI:** GitHub Actions runs typecheck/lint/test/build/audit on every push to
+- **CI:** GitHub Actions runs typecheck/lint/test/build/audit and the contract tests on every push to
   `main`/`develop` and on all pull requests (`.github/workflows/ci.yml`).
 
 ## Staging

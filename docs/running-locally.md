@@ -37,6 +37,13 @@ if these are missing):
 - `XENDIT_API_KEY` / `XENDIT_CALLBACK_TOKEN` — only needed when `ANCHOR_PROVIDER=xendit`.
 - `S3_*` — default to the local MinIO container; point at a real S3-compatible endpoint
   for production storage.
+- `ENABLE_USDC_SETTLEMENT` / `SETTLEMENT_ACCOUNT` — off by default. Turn it on to settle USDC payments with a
+  real testnet exchange: run `node scripts/settlement/setup-settlement-account.mjs`, set `SETTLEMENT_ACCOUNT`
+  to the address it prints and `ENABLE_USDC_SETTLEMENT=true`, and keep test XLM in the account of
+  `STELLAR_SOURCE_SECRET`. The app does not start with the flag on and no account.
+- `SETTLEMENT_MAX_SLIPPAGE_BPS` — how far below the quote a settlement may land (1–500, default 100 = 1%).
+- `ENABLE_ANALYTICS` / `ENABLE_SESSION_REPLAY` — off by default; both need `POSTHOG_KEY` and send nothing before
+  the user accepts. See [`docs/analytics.md`](analytics.md).
 - `SHADOW_DATABASE_URL` — used by `prisma migrate dev` locally; not needed for
   `migrate deploy` in production.
 
@@ -110,6 +117,9 @@ set `ENABLE_POOL_RAIL=true` in `.env` (default off; when off, `/pool*` and
 Use the sample wallet addresses and demo logins from the **Sample wallets & demo
 accounts** section of the [README](../README.md).
 
+> **Pool lifetime:** a pool stops working about 7 days after its first deposit, when the RPC drops
+> that event. The app then answers `503 "Shielded pool unavailable"`; deploy a fresh pool.
+>
 > **Pool capacity:** the demo `ShieldedPool` is a **depth-4 Merkle tree — 16
 > deposits max**. When full, deposits revert with `Error(Contract, #3)`
 > (`TreeFull`) and the app returns a `409 "Shielded pool full"`. Redeploy a fresh

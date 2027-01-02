@@ -39,6 +39,7 @@ describe("createPayment", () => {
     });
 
     expect(res.status).toBe("PENDING");
+    expect(shield).toHaveBeenCalledWith(expect.objectContaining({ intentId: res.intentId }), tenantId);
     expect(res.intentId).toMatch(/^intent_/);
     expect(addWatch).toHaveBeenCalledWith("watch-onchain", { paymentId: res.id });
     // The on-chain submission records the payment's proofHash as the commitment (#31).
@@ -66,7 +67,7 @@ describe("createPayment", () => {
   it("generates a unique intentId per payment", async () => {
     const { tenantId } = await seedTenant("Acme");
     const { createPayment } = await import("../../../lib/payments/service");
-    const base = { recipientRef: "r", amount: "10.00", sourceAsset: "USDC", targetCurrency: "PHP", anchorId: "a" };
+    const base = { recipientRef: "r", amount: "10.00", sourceAsset: "USDC" as const, targetCurrency: "PHP", anchorId: "a" };
     const a = await createPayment(tenantId, base);
     const b = await createPayment(tenantId, base);
     expect(a.intentId).not.toBe(b.intentId);

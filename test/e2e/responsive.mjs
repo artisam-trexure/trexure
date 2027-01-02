@@ -31,7 +31,7 @@ if (!ADMIN_PASS) throw new Error("SEED_ADMIN_PASSWORD is required");
 // Routes needing an id are resolved from the list pages after login (":first"
 // = the first row link on the parent list), so the check does not depend on
 // the seed's ids.
-const PUBLIC_ROUTES = ["/login", "/signup", "/claim/login", "/portal/login", "/verify/not-a-real-token", "/invite/not-a-real-token"];
+const PUBLIC_ROUTES = ["/login", "/signup", "/privacy", "/claim/login", "/portal/login", "/verify/not-a-real-token", "/invite/not-a-real-token"];
 const TENANT_ROUTES = [
   "/",
   "/payments",

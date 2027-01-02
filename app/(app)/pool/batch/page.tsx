@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 
 import { requireSession } from "@/lib/auth/session";
+import { hasRole, FINANCE_ROLES } from "@/lib/auth/roles";
 import { CSRF_COOKIE_NAME } from "@/lib/auth/csrf";
 import { env } from "@/lib/env";
 import { Icon } from "@/components/ui/Icon";
@@ -15,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function PoolBatchPage(): Promise<JSX.Element> {
   // Gated identically to the single-transfer rail (#65): off ⇒ 404.
   if (!env.ENABLE_POOL_RAIL) notFound();
-  await requireSession();
+  if (!hasRole(await requireSession(), FINANCE_ROLES)) notFound();
   const csrfToken = (await cookies()).get(CSRF_COOKIE_NAME)?.value ?? "";
 
   return (

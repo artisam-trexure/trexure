@@ -11,7 +11,7 @@
 | | |
 |---|---|
 | Links | 🌐 **[trexure.xyz](https://trexure.xyz/)** (website) · 🚀 [app.trexure.xyz](https://app.trexure.xyz) (live testnet app) · 🎬 [Demo video](https://drive.google.com/drive/folders/14bjDpA4Ltuin849EBFDB3cF4etObQxZQ?usp=sharing) · 📑 [Pitch deck](https://drive.google.com/drive/folders/1LE1EchhAVyl4ReW26Xn6XwrQAZJswInG?usp=sharing) |
-| Stage | **Live on Stellar testnet** — real Groth16 on-chain verification + real `shielded_transfer` txs; full reconciliation → receipt spine; self-serve signup. Fiat anchor is a Mock Anchor (drop-in for a real SEP anchor); on-chain leg is a commitment recorder (not yet value-moving). See [Current state](#current-state). |
+| Stage | **Live on Stellar testnet** — real Groth16 on-chain verification + real `shielded_transfer` txs; full reconciliation → receipt spine; self-serve signup. Fiat anchor is a Mock Anchor (drop-in for a real SEP anchor); the commitment recorder itself moves no value, but a USDC payment settles with a real XLM → USDC path payment (testnet). See [Current state](#current-state). |
 | License | MIT |
 
 ## Problem
@@ -38,13 +38,19 @@ Trexure's aim is a Stellar-native, ZK-private, auto-reconciling treasury layer t
 - Server-side view-key decrypt (`POST /api/payments/[id]/decrypt`) — the key is loaded, used, zeroized, and never returned to the client or logged; the action is audit-logged.
 - On-chain Groth16 proof re-verification (`POST /api/payments/[id]/verify-proof`), backed by a real Soroban BLS12-381 pairing check (see [Smart Contracts](#smart-contracts)).
 
+**USDC settlement on Stellar** (testnet, `ENABLE_USDC_SETTLEMENT`)
+- A USDC payment exchanges XLM for USDC with a path payment through Stellar's built-in exchange. The USDC goes to a platform-owned test account that stands in for the payout provider.
+- A minimum received (`SETTLEMENT_MAX_SLIPPAGE_BPS`, 1% below the quote by default) is enforced by the network. If it is refused, nothing is sent and no payment is created.
+- Trustline and asset checks before anything is sent, and an `Idempotency-Key` that keeps a retry from paying twice.
+
 **Reconciliation**
 - HMAC-verified fiat webhook ingestion (`POST /api/webhooks/fiat`) reading the **raw** body for signature verification, with idempotency via a `(provider, externalId)` unique constraint.
-- BullMQ worker jobs: `watch-onchain` (polls Soroban RPC for the payment's contract/topic, with backoff) and `reconcile` (matches on-chain + fiat legs by `intentId`, sets `SETTLED`, generates a receipt).
+- BullMQ worker jobs: `watch-onchain` (polls Soroban RPC for the payment's contract/topic, with backoff, and confirms only an event that carries the payment's stored commitment) and `reconcile` (matches on-chain + fiat legs by `intentId`, sets `SETTLED`, generates a receipt).
+- A worker job finishes settlements and claims the network was slow to confirm, so a payment is neither lost nor paid twice.
 - Retry path: `POST /api/payments/[id]/retry-reconcile` re-enqueues reconciliation for a `FAILED` payment.
 
 **Receipts**
-- Stripe-shaped receipt JSON (`GET /api/payments/[id]/receipt`) with corridor, amounts, FX, fees, slippage, on-chain and fiat references, and a `privacy` block.
+- Stripe-shaped receipt JSON (`GET /api/payments/[id]/receipt`) with corridor, amounts, FX, fees, slippage, on-chain and fiat references, and a `privacy` block. A payment settled in USDC also has a `settlement` block with the exchange's transaction hash, rate and slippage.
 - Server-rendered PDF export via signed URL (`GET /api/payments/[id]/receipt/pdf`).
 - Standalone shareable receipt page.
 
@@ -61,7 +67,9 @@ Trexure's aim is a Stellar-native, ZK-private, auto-reconciling treasury layer t
 - httpOnly, `__Host-`-prefixed session cookies; CSRF double-submit + origin checks on mutating routes.
 - Strict security headers (CSP with nonces, HSTS, `X-Frame-Options: DENY`, etc.).
 - Tenant-scoped Prisma access, audit logging (`AuditLog` model), RFC-9457 `problem+json` error responses.
-- Tenant API keys for programmatic access, plus an admin console for tenants/users/webhook events (`/admin/*`).
+- Role checks on every action: Admin and Finance create payments and pool payouts; only Admin changes keys, webhooks, the payout provider and the view key.
+- Optional product analytics: nothing is sent before a signed-in user accepts, and the choice can be changed on `/privacy` ([`docs/analytics.md`](docs/analytics.md)).
+- Tenant API keys for programmatic access, a client library on npm ([`@trexure/sdk`](https://www.npmjs.com/package/@trexure/sdk)), plus an admin console for tenants/users/webhook events (`/admin/*`).
 
 ## Architecture
 
@@ -106,7 +114,7 @@ flowchart TB
     subgraph Chain["Stellar / Soroban testnet"]
         RPC[Soroban RPC + Horizon]
         VC["groth16-verifier + shielded_transfer<br/>(Rust/Soroban contract)"]
-        POOL["ShieldedPool contract<br/>in build"]
+        POOL["ShieldedPool contract"]
     end
     ANCHOR["Off-ramp anchor / VASP<br/>Mock Anchor today · PDAX (PH) planned"]
     WALLET[(Recipient XLM wallet)]
@@ -127,12 +135,12 @@ flowchart TB
     ANCHOR ==>|off-ramp payout| BANK
     REC ==>|match on-chain leg + fiat leg by intentId<br/>→ SETTLED + Receipt| PG
 
-    %% Rail A — private on-chain transfer (IN BUILD)
+    %% Rail A — private on-chain transfer (LIVE ON TESTNET)
     LIB -.->|deposit / withdraw + ZK proof| POOL
     POOL -.->|pays real XLM · sender↔recipient unlinkable| WALLET
 ```
 
-**Legend:** thick edges (`==>`) = **Rail B — private fiat payout** (live; Mock Anchor today, PDAX planned). Dashed edges (`-.->`) = **Rail A — private on-chain transfer** (in build).
+**Legend:** thick edges (`==>`) = **Rail B — private fiat payout** (live; Mock Anchor today, PDAX planned). Dashed edges (`-.->`) = **Rail A — private on-chain transfer** (live on testnet).
 
 <details><summary>Rendered architecture diagram (image — Rail B / fiat-payout view)</summary>
 
@@ -244,12 +252,13 @@ sequenceDiagram
 
 The on-chain component is a single Soroban contract, `Groth16Verifier`
 (`zk/verifier/`, `#![no_std]`, `soroban-sdk = "22"`, compiled to a `cdylib` wasm). It
-exposes two entrypoints:
+exposes three entrypoints:
 
 | Entrypoint | Purpose |
 |---|---|
 | `verify` | Verifies a Groth16 zero-knowledge proof on-chain via a BLS12-381 multi-pairing check (`env.crypto().bls12_381()`), gating the "proof is real" claim behind actual on-chain cryptography rather than a mock. **Real, never mocked.** |
-| `shielded_transfer` | Records a payment's commitment on-chain as a contract event (`topics=(intentId,)`, `data=commitment`) that the `watch-onchain` worker confirms against. **Honest scope:** it is a *commitment recorder* — it anchors the intent + ZK commitment on-chain but does **not** move tokens and keeps no note/nullifier state. |
+| `shielded_transfer` | Records a payment's commitment on-chain as a contract event (`topics=(intentId,)`, `data=(sender, commitment)`) that the `watch-onchain` worker confirms against. The sender must authorize the call, and a repeated intent is refused. **Honest scope:** it is a *commitment recorder* — it anchors the intent + ZK commitment on-chain but does **not** move tokens and keeps no note/nullifier state. |
+| `is_recorded` | Read-only: whether an intent id is already recorded. |
 
 ### How the contract works
 
@@ -273,17 +282,18 @@ public signals, then calls `verify` with the circuit's verifying key
    check fails — exercised by the rejected-tampered-statement case in `pnpm zk:demo`.
 
 The verification logic lives in `zk/verifier/src/groth16.rs` and is shared with the
-in-build `ShieldedPool` contract (`pool.rs`, `#[cfg(feature = "pool")]`) so there's no
+`ShieldedPool` contract (`pool.rs`, `#[cfg(feature = "pool")]`) so there's no
 second, drifting copy of the pairing check.
 
 **`shielded_transfer` — the commitment recorder.** For each shielded payment the
-server submits a real testnet transaction calling `shielded_transfer(intent_id,
-amount, source_asset, commitment)`. The contract deliberately keeps `amount` and
+server submits a real testnet transaction calling `shielded_transfer(sender, intent_id,
+amount, source_asset, commitment)`. The sender has to authorize it, and the same intent is refused
+a second time. The contract deliberately keeps `amount` and
 `source_asset` **out of** the event payload (they are already visible as call
 arguments in the tx envelope and add nothing to the reconciliation join) and emits a
-single event: `topics = (intent_id,)`, `data = commitment`. The `watch-onchain` worker
+single event: `topics = (intent_id,)`, `data = (sender, commitment)`. The `watch-onchain` worker
 filters Soroban `getEvents` on exactly that topic to confirm the intent landed
-on-chain, then writes the on-chain leg and enqueues reconciliation. It is honest about
+on-chain with the commitment stored for that payment, then writes the on-chain leg and enqueues reconciliation. It is honest about
 its scope: **no tokens move and no note/nullifier state is stored** — moving real
 private *value* is the roadmap item below.
 
@@ -295,8 +305,8 @@ privacy puzzle, which is why they're complementary rather than competing:
 | Dimension | Trexure (today) | Stellar Confidential Tokens |
 |---|---|---|
 | **Hides the amount** | ❌ the amount and asset are public on-chain | ✅ on-chain (encrypted SEP-41 balances/transfer amounts) |
-| **Hides sender ↔ recipient link** | ✅ Rail A shielded pool (in build) | ❌ addresses stay visible |
-| **On-chain value movement** | 🟡 not yet — `shielded_transfer` records a commitment; Rail B settles the value via fiat off-ramp | ✅ real confidential token transfer |
+| **Hides sender ↔ recipient link** | ✅ Rail A shielded pool | ❌ addresses stay visible |
+| **On-chain value movement** | 🟡 partly — `shielded_transfer` records a commitment; USDC payments move value in a separate, public path payment | ✅ real confidential token transfer |
 | **Selective disclosure** | ✅ per-tenant view key, server-side, audit-logged | 🟡 auditor/decryption keys per the token design |
 | **Fiat reconciliation → receipt** | ✅ core product — matches on-chain + fiat legs into a Stripe-style receipt | ❌ out of scope (settlement primitive only) |
 | **Crypto primitive** | Composes with **Stellar Private Payments** (Nethermind, BN254 Groth16, flag-gated); own Groth16 / BLS12-381 verifier + MiMC circuit kept as the reference implementation | OpenZeppelin contract suite + Nethermind verifier |
@@ -323,18 +333,18 @@ address to browse it on [stellar.expert](https://stellar.expert).
 |---|---|---|---|---|
 | **Verifier / `shielded_transfer`** | [`CDIKKMLD…I25H`](https://stellar.expert/explorer/testnet/contract/CDIKKMLDGIFZQ4ZIQ674FHYTQ2PW6IQDGAGFIFZZUWEXAYZTLZ7PI25H) | Reconciliation rail — on-chain Groth16 (BLS12-381) proof verification + commitment recorder. The sender must authorize, and each intent is recorded once | `verify`, `shielded_transfer`, `is_recorded` | 🟢 Current — the contract this version of the app calls |
 | **Verifier (previous)** | [`CBCYXVZC…VTSG`](https://stellar.expert/explorer/testnet/contract/CBCYXVZCNMQEHLN6NN375KUK2IK54PF3XUB6FMZG2J26K7A4WH2ZVTSG) | Same role, without sender authorization or the repeated-intent check | `verify`, `shielded_transfer` | ⚪ Replaced on 2026-12-23; works only with app versions from before that change |
-| **ShieldedPool** (redeployed) | [`CBBCE2VK…ETJX`](https://stellar.expert/explorer/testnet/contract/CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX) | Shielded pool rail — Tornado-style depth-4 Merkle tree (16-leaf anonymity set) + nullifier set, in-contract Groth16, custodies native XLM | `initialize`, `deposit`, `withdraw`, `get_root`, `is_spent` | 🟢 Active when `ENABLE_POOL_RAIL=true` (app default `POOL_CONTRACT_ID`) |
+| **ShieldedPool** (redeployed) | [`CA2YL3NG…XEXR`](https://stellar.expert/explorer/testnet/contract/CA2YL3NG5PAAE5HEQZOR4O32FT63X5LC6MRX3EPVEPPCOZBMCDJ2XEXR) | Shielded pool rail — Tornado-style depth-4 Merkle tree (16-leaf anonymity set) + nullifier set, in-contract Groth16, custodies native XLM | `initialize`, `deposit`, `withdraw`, `get_root`, `is_spent` | 🟢 Active when `ENABLE_POOL_RAIL=true` (app default `POOL_CONTRACT_ID`) |
 | **Native XLM SAC** | [`CDLZFC3S…CYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) | Stellar Asset Contract for native XLM — the token the ShieldedPool deposits/withdraws | SEP-41 token interface | 🟢 Standard SAC (`tokenSac` in `zk/pool-deploy.json`) |
 | **ShieldedPool (original)** | [`CB5FU3DB…LZT4`](https://stellar.expert/explorer/testnet/contract/CB5FU3DBINAZXGT3KG3BIHXWA4SKN6VQUTJSBRBN4VHQBV2IIE7RLZT4) | First depth-4 pool deploy | `initialize`, `deposit`, `withdraw`, `get_root`, `is_spent` | ⚪ Superseded — filled to 16/16 leaves (`TreeFull`, Error #3); replaced on 2026-07-08 |
 
 **Deployment records** (source of truth): the verifier is pinned in [`zk/deploy.json`](zk/deploy.json)
 (wasm `797ffbf0…`, deployer `GA6N25U5…`); the pool is pinned in
-[`zk/pool-deploy.json`](zk/pool-deploy.json) (wasm `e60b7cd3…`, deploy ledger `6400939`,
-deploy tx [`f488ef5c…`](https://stellar.expert/explorer/testnet/tx/f488ef5c215f640e02c3e7cacb69e1d3ccc128e3b521b34722a0cba3c5fd5ee4),
-init tx [`00e12495…`](https://stellar.expert/explorer/testnet/tx/00e1249504481f8c0bd661db162585b3d59c0e10f1a70cbff01c9b346d52b83a)).
+[`zk/pool-deploy.json`](zk/pool-deploy.json) (wasm `e60b7cd3…`, deploy ledger `6498347`,
+deploy tx [`3e257adf…`](https://stellar.expert/explorer/testnet/tx/3e257adf25225161a0f82419873ec4ad2428ecadc3b954323e6fd7b47a7d0410),
+init tx [`6af3b763…`](https://stellar.expert/explorer/testnet/tx/6af3b7630b1b22fe9f297de42937522816690754f8d62241497f5725eeea9ea2)).
 
 > **Which pool address is live?** The running app resolves the pool from `env.POOL_CONTRACT_ID`
-> (default [`CBBCE2VK…ETJX`](https://stellar.expert/explorer/testnet/contract/CBBCE2VKW3252CKATGTJJTV3OEUJ4CALXUO2ODY3LL6JUY5I2SRNETJX)), matching `zk/pool-deploy.json`. Some demo docs
+> (default [`CA2YL3NG…XEXR`](https://stellar.expert/explorer/testnet/contract/CA2YL3NG5PAAE5HEQZOR4O32FT63X5LC6MRX3EPVEPPCOZBMCDJ2XEXR)), matching `zk/pool-deploy.json`. Some demo docs
 > still reference the superseded [`CB5FU3DB…`](https://stellar.expert/explorer/testnet/contract/CB5FU3DBINAZXGT3KG3BIHXWA4SKN6VQUTJSBRBN4VHQBV2IIE7RLZT4) pool — prefer the deploy-JSON / env value.
 > All contracts are **demo-grade** (trusted setup, testnet only).
 
@@ -360,13 +370,14 @@ An honest snapshot of what is real, what is mocked, and what is next. The reconc
 | View-key shield / decrypt (AES-256-GCM) | ✅ **Real**, server-side, audit-logged |
 | Groth16 proof **verification on-chain** (BLS12-381 pairing) | ✅ **Real** on Stellar testnet — never mocked |
 | New-payment on-chain submission (`shielded_transfer`) | ✅ **Real testnet tx**, but a *commitment recorder* — no value movement, no notes/nullifiers |
+| USDC settlement (XLM → USDC path payment) | ✅ **Real testnet tx** when `ENABLE_USDC_SETTLEMENT=true` (on in the live app since 30 Dec 2026). The USDC goes to a test account that stands in for the payout provider |
 | Fiat anchor | 🟡 **Mock Anchor only** — fires the *same* HMAC-signed webhook a real anchor would; a real SEP-24/SEP-31 anchor (or Xendit) is a drop-in via `ANCHOR_PROVIDER` |
 | Network | 🟡 **Testnet only** (enforced by the `STELLAR_NETWORK` schema) |
 | Privacy pool / value-moving confidential transfer | ✅ **Real on testnet** — batch deposits + claim withdraws move XLM through **Stellar Private Payments** (`ENABLE_SPP_RAIL`, epic #266; live-verified end to end) or, by default, our own depth-4 `ShieldedPool`. Unaudited developer preview, testnet only |
 
-Feature flags & defaults: `ENABLE_NEW_PAYMENTS=true`, `ZK_PROVING=live`, `SEED_ONCHAIN=false` (set `true` + a funded key to make the seeded/signup sample payment a real testnet tx), `ANCHOR_PROVIDER=mock-anchor`, `ENABLE_MOCK_ANCHOR=true` (set `false` in production). Test suite: **233 tests** across 61 files (`pnpm run ci`).
+Feature flags & defaults: `ENABLE_NEW_PAYMENTS=true`, `ZK_PROVING=live`, `SEED_ONCHAIN=false` (set `true` + a funded key to make the seeded/signup sample payment a real testnet tx), `ANCHOR_PROVIDER=mock-anchor`, `ENABLE_MOCK_ANCHOR=true` (set `false` in production). `ENABLE_USDC_SETTLEMENT=false` (needs `SETTLEMENT_ACCOUNT`), `ENABLE_ANALYTICS=false`, `ENABLE_SESSION_REPLAY=false`. Test suite: **over 1,500 tests** in 209 files (`pnpm run ci`), plus the contract tests in `zk/verifier`.
 
-Every acceptance item is met except that new payments record a *commitment* on-chain rather than moving value (SPEC §3 explicitly allows the Groth16-verifier path as the honest fallback). All 10 spec pages and all §5 endpoints exist (plus `/signup`, `verify-proof`, `demo-reset`, `receipt/pdf`); the Prisma schema matches §7.
+Every acceptance item is met except that `shielded_transfer` records a *commitment* on-chain rather than moving value (SPEC §3 explicitly allows the Groth16-verifier path as the honest fallback). All 10 spec pages and all §5 endpoints exist (plus `/signup`, `verify-proof`, `demo-reset`, `receipt/pdf`); the Prisma schema matches §7.
 
 ## Sample wallets & demo accounts
 
@@ -410,6 +421,10 @@ live staging demo runs at **https://app.trexure.xyz** (log in with the accounts 
 
 ## Documentation
 
+- **[docs/api/quickstart.md](docs/api/quickstart.md)** — the public API with `curl` or `@trexure/sdk`.
+- **[docs/gitbook/](docs/gitbook/README.md)** — milestone reports for the Instawards sprint: status, weekly reports and deliverables.
+- **[docs/instawards/](docs/instawards/)** — testnet evidence for each sprint week, with transaction links.
+- **[user-testing/](user-testing/README.md)** — weekly user tests: the guides, what testers answered and what changed.
 - **[docs/running-locally.md](docs/running-locally.md)** — full local setup (env vars,
   Docker infra, migrations, seed, dev servers, ZK/demo tooling, shielded-pool demo).
 - **[docs/deployment.md](docs/deployment.md)** — Railway topology, services, env notes,

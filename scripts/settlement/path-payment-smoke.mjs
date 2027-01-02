@@ -5,8 +5,10 @@
 //   pnpm exec tsx --conditions=react-server scripts/settlement/path-payment-smoke.mjs [amount in XLM, default 10]
 import "dotenv/config";
 import { Asset, BASE_FEE, Horizon, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
-import { fromStroops, quoteStrictSend, settlementUsdc, toStroops } from "../../lib/settlement/path-payment.ts";
+import { env } from "../../lib/env.ts";
+import { quoteStrictSend, settlementUsdc } from "../../lib/settlement/path-payment.ts";
 import { sendPathPaymentStrictSend } from "../../lib/settlement/path-payment-send.ts";
+import { minReceived, slippageOf } from "../../lib/settlement/slippage.ts";
 
 const sendAmount = process.argv[2] ?? "10";
 const horizon = new Horizon.Server(process.env.STELLAR_HORIZON_URL);
@@ -27,8 +29,7 @@ await horizon.submitTransaction(trust);
 console.log(`recipient ${recipient.publicKey()} (new, trusts USDC)`);
 
 const quote = await quoteStrictSend({ sendAsset: "native", sendAmount, destAsset: usdc });
-// 1% below the quote, for this check only; the app's policy is separate work.
-const destMin = fromStroops((toStroops(quote.destAmount) * 99n) / 100n);
+const destMin = minReceived(quote.destAmount, env.SETTLEMENT_MAX_SLIPPAGE_BPS);
 console.log(`quote     ${quote.sendAmount} XLM -> ${quote.destAmount} USDC, ${quote.path.length} hops, minimum ${destMin}`);
 
 const result = await sendPathPaymentStrictSend({
@@ -41,6 +42,7 @@ const result = await sendPathPaymentStrictSend({
 });
 const balance = (await horizon.loadAccount(recipient.publicKey())).balances.find((b) => b.asset_code === "USDC").balance;
 console.log(result);
+console.log(`slippage  ${slippageOf(quote.destAmount, result.receivedAmount)}`);
 console.log(`recipient balance ${balance} USDC`);
 console.log(`https://stellar.expert/explorer/testnet/tx/${result.txHash}`);
 if (balance !== result.receivedAmount) throw new Error("the recipient's balance does not match receivedAmount");

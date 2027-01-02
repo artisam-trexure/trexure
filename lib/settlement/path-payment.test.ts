@@ -74,7 +74,7 @@ describe("quoteStrictSend (#286)", () => {
     );
     await expect(p).rejects.toBeInstanceOf(NoPathError);
     await expect(p).rejects.toMatchObject({ status: 422, title: "No exchange path" });
-    await expect(p).rejects.toThrow(/from native to USDC:GBBD47/);
+    await expect(p).rejects.toThrow("Stellar's exchange cannot convert 100.00 XLM to USDC right now, so nothing was sent.");
   });
 
   it("rejects an invalid asset before calling Horizon", async () => {

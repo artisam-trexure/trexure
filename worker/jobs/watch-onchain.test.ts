@@ -51,7 +51,7 @@ function reset() {
   h.store.legs.length = 0;
   h.getContractEvents.mockReset();
   h.reconcileAdd.mockReset();
-  h.store.payments.set("p1", { id: "p1", intentId: "intent_1", status: "PENDING", proofHash: null });
+  h.store.payments.set("p1", { id: "p1", intentId: "intent_1", status: "PENDING", proofHash: "ph_1" });
 }
 const job = (attemptsMade = 0) => ({ data: { paymentId: "p1" }, attemptsMade }) as any;
 
@@ -59,23 +59,23 @@ describe("processWatchOnchain", () => {
   beforeEach(reset);
 
   it("on event match: upserts CONFIRMED onchain leg, confirms payment, enqueues reconcile", async () => {
-    h.getContractEvents.mockResolvedValue([{ txHash: "tx_9", ledger: 777, proofHash: "ph_9" }]);
+    h.getContractEvents.mockResolvedValue([{ txHash: "tx_9", ledger: 777, proofHash: "ph_1" }]);
     await processWatchOnchain(job(0));
 
     const leg = h.store.legs.find((l) => l.legType === "ONCHAIN");
     expect(leg).toMatchObject({ status: "CONFIRMED", txHash: "tx_9", ledger: 777 });
-    expect(h.store.payments.get("p1")).toMatchObject({ status: "ONCHAIN_CONFIRMED", proofHash: "ph_9" });
+    expect(h.store.payments.get("p1")).toMatchObject({ status: "ONCHAIN_CONFIRMED", proofHash: "ph_1" });
     expect(h.reconcileAdd).toHaveBeenCalledWith("reconcile", { paymentId: "p1" });
   });
 
   it("skips an event recorded by another sender and confirms the operator's (#285)", async () => {
     h.getContractEvents.mockResolvedValue([
       { txHash: "tx_spoof", ledger: 770, proofHash: "ph_spoof", sender: "GATTACKER" },
-      { txHash: "tx_op", ledger: 771, proofHash: "ph_op", sender: "GOPERATOR" },
+      { txHash: "tx_op", ledger: 771, proofHash: "ph_1", sender: "GOPERATOR" },
     ]);
     await processWatchOnchain(job());
     expect(h.store.legs[0]).toMatchObject({ txHash: "tx_op", ledger: 771 });
-    expect(h.store.payments.get("p1")).toMatchObject({ status: "ONCHAIN_CONFIRMED", proofHash: "ph_op" });
+    expect(h.store.payments.get("p1")).toMatchObject({ status: "ONCHAIN_CONFIRMED", proofHash: "ph_1" });
   });
 
   it("treats only foreign-sender events as no event: throws to retry", async () => {
@@ -87,14 +87,14 @@ describe("processWatchOnchain", () => {
   });
 
   it("polls the intentId as the topic", async () => {
-    h.getContractEvents.mockResolvedValue([{ txHash: "t", ledger: 1, proofHash: "p" }]);
+    h.getContractEvents.mockResolvedValue([{ txHash: "t", ledger: 1, proofHash: "ph_1" }]);
     await processWatchOnchain(job(0));
     expect(h.getContractEvents).toHaveBeenCalledWith(expect.objectContaining({ topic: "intent_1" }));
   });
 
   it("searches recent ledgers when the submission was never confirmed", async () => {
     h.store.legs.push({ paymentId: "p1", legType: "ONCHAIN", status: "PENDING", txHash: "tx_u", ledger: null, contractId: "C" });
-    h.getContractEvents.mockResolvedValue([{ txHash: "tx_u", ledger: 5100, proofHash: "p" }]);
+    h.getContractEvents.mockResolvedValue([{ txHash: "tx_u", ledger: 5100, proofHash: "ph_1" }]);
     await processWatchOnchain(job());
     expect(h.getContractEvents).toHaveBeenCalledWith(expect.objectContaining({ startLedger: 5000 }));
     expect(h.store.legs[0]).toMatchObject({ status: "CONFIRMED", ledger: 5100 });

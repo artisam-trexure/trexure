@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/auth/session";
+import { requireRole, SETTINGS_ROLES } from "@/lib/auth/roles";
 import { assertCsrf } from "@/lib/auth/csrf";
 import { forTenant, prisma } from "@/lib/db";
 import { AppError } from "@/lib/http/problem";
@@ -10,7 +11,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
   try {
-    const user = await requireSession();
+    const user = requireRole(await requireSession(), SETTINGS_ROLES);
     assertCsrf(req);
     const { id } = await params;
 
