@@ -422,6 +422,7 @@ live staging demo runs at **https://app.trexure.xyz** (log in with the accounts 
 ## Documentation
 
 - **[docs/api/quickstart.md](docs/api/quickstart.md)** — the public API with `curl` or `@trexure/sdk`.
+- **[docs/gitbook/](docs/gitbook/README.md)** — milestone reports for the Instawards sprint: status, weekly reports and deliverables.
 - **[docs/instawards/](docs/instawards/)** — testnet evidence for each sprint week, with transaction links.
 - **[user-testing/](user-testing/README.md)** — weekly user tests: the guides, what testers answered and what changed.
 - **[docs/running-locally.md](docs/running-locally.md)** — full local setup (env vars,

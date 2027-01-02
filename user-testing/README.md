@@ -7,7 +7,7 @@ no real money.
 | Week | Test window | Testers | Status | Files |
 |---|---|---|---|---|
 | 1 | 23 – 26 Dec 2026 | 2 | Done | [Guide](week-1/testing-guide.docx) · [Answers](week-1/results.md) · [What we changed](week-1/feedback-and-actions.md) · [Events](week-1/events.csv) |
-| 2 | until 2 Jan 2027, 12:00 noon (Philippine time) | Open | Running | [Guide](week-2/testing-guide.docx) · [Status and focus](week-2/README.md) |
+| 2 | 1 – 2 Jan 2027 | 2, plus 1 short onboarding | Done | [Guide](week-2/testing-guide.docx) · [Answers](week-2/results.md) · [What we changed](week-2/feedback-and-actions.md) · [Events](week-2/events.csv) |
 
 The app's own event data for these weeks is in [`analytics/`](analytics/README.md).
 
@@ -22,5 +22,6 @@ The app's own event data for these weeks is in [`analytics/`](analytics/README.m
 
 ## Privacy
 
-Testers appear as "Tester 1" and "Tester 2". Their names, email addresses, workspace names, screen recordings and screenshots are
-kept by the team and are not in this folder, because this repository is public.
+These pages use IDs instead of names: "Tester 1" and "Tester 2" in Week 1, and "User 1" to "User 3" in Week 2. Week 1 recordings and
+screenshots are kept by the team. Week 2 recordings and files are linked from the [Week 2 answers](week-2/results.md), with the testers'
+permission.

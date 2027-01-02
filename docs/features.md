@@ -3783,3 +3783,8 @@ green; `/api/health` returns `200 {"status":"ok",...}` against the dev stack.
 ## [Security] ws updated to 8.23.4
 - **Problem**: four new high advisories for `ws` 8 (denial of service: GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525) made the dependency audit in CI fail.
 - **Fix**: a pnpm override, `ws@8` → `^8.23.4`. It comes in through the wallet connection packages (`viem`, and Trezor and Solana packages). `ws` 7, used by WalletConnect, is already at 7.5.16, the patched release of that line, and stays as it is.
+
+## [Docs] GitBook milestone reports and Week 2 user testing
+- **`docs/gitbook/`**: a readable path through the Instawards sprint for the Chapter Lead: status, SOW summary, weekly reports, one page per deliverable, user testing and a short verification path. `gitbook-docs.yaml` maps it to a GitBook site. Update the status table and add a weekly page at the end of each week.
+- **Evidence**: the Week 2 record lists all eight live USDC payments.
+- **`user-testing/week-2/`**: answers, actions and events, with IDs instead of names. Recordings and the original files are linked, with the testers' permission, and stay out of the repository.

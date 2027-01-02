@@ -1,0 +1,16 @@
+# Summary
+
+- [Trexure — Instawards Milestone Reports](README.md)
+- [Statement of Work](sow.md)
+- [Weekly Reports](weekly-reports/README.md)
+  - [Week 1 — Payment contract and first path payment](weekly-reports/week-1.md)
+  - [Week 2 — USDC settlement and client library](weekly-reports/week-2.md)
+- [Deliverables](deliverables/README.md)
+  - [D1 — Authenticated payment rail](deliverables/d1.md)
+  - [D2 — Real settlement in USDC](deliverables/d2.md)
+  - [D3 — Seedless recipient claims](deliverables/d3.md)
+  - [D4 — Published, reusable artifacts](deliverables/d4.md)
+- [Reference](reference/README.md)
+  - [User testing](reference/user-testing.md)
+  - [Verify it yourself](reference/verify.md)
+  - [Changelog](reference/changelog.md)
